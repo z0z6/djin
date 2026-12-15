@@ -150,16 +150,15 @@ test('kafelki KSzOF: rodzaje dokumentów i okresy istnieją w obu kwestionariusz
   }
 });
 
-test('ustawienia powłoki: domyślne intro, zapis i scalanie', () => {
+test('ustawienia powłoki: okładka domyślnie włączona, zapis i scalanie', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'djin-'));
   const s = new DjinStore(dir);
-  assert.strictEqual(s.data.intro.mode, 'full');
-  assert.strictEqual(s.data.intro.sound, false);
-  s.update({ intro: { mode: 'short' }, pion: 'wf' });
+  assert.strictEqual(s.data.cover.show, true);
+  s.update({ cover: { show: false }, pion: 'wf' });
   const s2 = new DjinStore(dir);
-  assert.strictEqual(s2.data.intro.mode, 'short');
-  assert.strictEqual(s2.data.intro.sound, false, 'zmiana trybu nie kasuje dźwięku');
+  assert.strictEqual(s2.data.cover.show, false);
   assert.strictEqual(s2.data.pion, 'wf');
+  assert.strictEqual(s2.data.hints, true, 'zmiana jednego ustawienia nie kasuje pozostałych');
 });
 
 (async () => {

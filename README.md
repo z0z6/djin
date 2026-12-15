@@ -3,14 +3,13 @@
 **Magiczny pomocnik od dokumentów SOSW.** Djin łączy w jednej aplikacji trzy dotychczasowe projekty:
 [Asystent IPET](https://github.com/z0z6/dokshelper), [KSzOF-B](https://github.com/z0z6/kszof-pionB) i [KSzOF-WF](https://github.com/z0z6/kszof-wf).
 Dodaje do nich bibliotekę wzorów (MEN, ORE, kuratoria), wypełnianie własnych wzorów i pisanie dokumentów na podstawie dokumentów źródłowych.
-Całość jest opakowana w baśniową oprawę: intro z dżinem, który wyłania się z lampy, i prosty ekran z kafelkami zadań.
+Całość jest opakowana w baśniową oprawę: okładka z dżinem zapraszającym gestem i prosty ekran z kafelkami zadań.
 
-![Prolog intro – „Dawno, dawno temu…”](docs/zrzuty/0-prolog.png)
-![Intro – dżin wyłania się z lampy](docs/zrzuty/1-intro.png)
+
 
 ## Jak to działa dla użytkownika
 
-1. **Intro w stylu baśni** – złota rama księgi i prolog „Dawno, dawno temu, za siedmioma górami i siedmioma pustyniami, w złotej lampie drzemał dżin…”. Potem odsłania się nocna pustynia z obłokami i latającym dywanem, z lampy unosi się dym, wyłania się dżin, a jego słowa pojawiają się na zwoju pergaminu. Na koniec zaprasza: „Wypowiedz życzenie”. Intro można pominąć (`Esc`), a w ustawieniach wybrać, jak ma wyglądać przy starcie: *pełne* (ok. 18 s), *krótkie* (3 s) albo *bez intro*. Dźwięk jest syntezowany w aplikacji i domyślnie wyłączony.
+1. **Okładka** – statyczna, fotorealistyczna okładka: dżin o lekko fioletowej skórze wyłania się z lampy i zaprasza gestem. Obok logo Djin, jedno zdanie zaproszenia i przycisk **Wypowiedz życzenie** (działa też `Enter`). Okładkę można wyłączyć („Nie pokazuj okładki przy starcie” albo *Ustawienia Djina*). Plik: `src/shell/assets/okladka.jpg` (16:9). Bez niego Djin pokazuje złotą lampę.
 2. **Kafelki** – jedno pytanie: *„Jakie masz życzenie?”* i trzy kolumny według tego, **od czego zaczynasz**:
 
 | Zaczynasz od… | Kafelki | Moduł |
@@ -69,9 +68,9 @@ src/
   main/main.js            okno Djina (BaseWindow), widoki modułów (WebContentsView), IPC powłoki, synchronizacja kont AI
   main/module-host.js     host modułów: proces główny modułu ładowany bez zmian z podstawionym modułem `electron`
   main/bridges.js         „mosty” kafelek → konkretne miejsce w module (go(), createOpinion()…)
-  main/djin-store.js      ustawienia powłoki (intro, dźwięk, pion)
+  main/djin-store.js      ustawienia powłoki (okładka, pion)
   preload-shell.js
-  shell/                  powłoka: intro (scene.js, genie.js, intro.js), kafelki (shell.js), style (shell.css)
+  shell/                  powłoka: okładka i kafelki (shell.js), grafika lampy i tła (scene.js), style (shell.css), assets/okladka.jpg
   modules/ipet|kszof-b|kszof-wf/   kopie aplikacji źródłowych (main/, renderer/, preload.js)
   modules/wzory/          nowy moduł: main.js, main/docx-fields.js (pola DOCX), main/guard.js, renderer/
 ```
@@ -85,14 +84,6 @@ src/
 
 Dzięki temu aktualizację modułu z repozytorium źródłowego robi się kopiowaniem katalogu `src/` (i ewentualnie poprawką w `bridges.js`, jeśli zmieniły się nazwy funkcji interfejsu).
 
-**Intro** jest funkcją czasu (`Intro.frame(t)`): prolog, rama księgi, obłoki, latający dywan, lampa, dym (cząsteczki z ziarnem losowania), dżin (SVG), iskry i tekst na zwoju. Dlatego działa płynnie na żywo, można je pominąć i nagrać do filmu:
-
-```bash
-xvfb-run -a -s "-screen 0 1920x1080x24" npx electron scripts/render-intro.js intro-djin.mp4 1920 1080
-```
-
-Dżin to oryginalna postać narysowana dla Djina (lawendowy duch w kremowym turbanie z piórem i szmaragdowej kamizelce).
-
 ## Rozwój
 
 ```bash
@@ -102,7 +93,7 @@ npm run test:e2e       # cała aplikacja w Electronie: kafelki → moduły, eksp
 npm start
 npm run dist:linux     # AppImage + deb
 npm run dist:win       # instalator NSIS
-node scripts/make-icon.js && rsvg-convert -w 512 build/icon.svg -o build/icon.png   # ikona
+python3 scripts/make-icon.py   # ikona z twarzy dżina na okładce
 ```
 
 Zrzuty ekranu w trybie deweloperskim:

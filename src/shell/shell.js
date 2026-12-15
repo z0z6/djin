@@ -1,6 +1,6 @@
 'use strict';
-/* global djin, dIcon, Intro, GenieSVG, Scene */
-// Powłoka Djina: intro → kafelki zadań → moduł (z paskiem „Kafelki” u góry).
+/* global djin, dIcon, Scene */
+// Powłoka Djina: okładka z dżinem → kafelki zadań → moduł (z paskiem „Kafelki” u góry).
 
 const S = {
   info: null, settings: null, ai: null,
@@ -53,7 +53,7 @@ const MORE = [
   { id: 'oceny', icon: 'clipboard', label: 'Oceny z kwestionariusza', hint: () => pionDef().label, run: () => openTask({ module: pionDef().module, title: 'Oceny uczniów', group: 'KSzOF · ' + pionDef().label, start: { action: 'list' } }) },
   { id: 'blank', icon: 'sheet', label: 'Pusty kwestionariusz', hint: 'do druku', run: () => openTask({ module: pionDef().module, title: 'Kwestionariusz do druku', group: 'KSzOF · ' + pionDef().label, start: { action: 'forms' } }) },
   { id: 'ai', icon: 'key', label: 'Konto AI', hint: () => (S.ai ? aiShort() : ''), run: () => openTask({ module: 'kszof-b', title: 'Konto AI', group: 'Ustawienia', start: { action: 'settings-ai' } }) },
-  { id: 'settings', icon: 'gear', label: 'Ustawienia Djina', hint: 'intro, dane', run: () => settingsSheet() }
+  { id: 'settings', icon: 'gear', label: 'Ustawienia Djina', hint: 'okładka, dane', run: () => settingsSheet() }
 ];
 
 // ─────────── narzędzia ───────────
@@ -93,7 +93,7 @@ function renderTopbar() {
   const aiClass = a.mode === 'none' ? 'off' : a.connected ? 'on' : 'warn';
   tb.replaceChildren(...[
     h('div', { class: 'tb-brand', title: 'Kafelki', onclick: goHome },
-      h('span', { class: 'tb-lamp', html: Scene.lamp() }), h('span', { class: 'tb-name' }, 'Djin')),
+      S.coverOk ? h('span', { class: 'tb-avatar' }) : h('span', { class: 'tb-lamp', html: Scene.lamp() }), h('span', { class: 'tb-name' }, 'Djin')),
     inModule ? h('button', { class: 'tb-home', onclick: goHome, title: 'Wróć do kafelków' }, ic('grid', 16), 'Kafelki') : null,
     h('div', { class: 'tb-crumbs' },
       inModule ? [h('span', { class: 'crumb dim' }, S.current.group), ic('chevron', 13), h('span', { class: 'crumb' }, S.current.title)]
@@ -110,8 +110,8 @@ function renderTopbar() {
 
 // ─────────── kafelki ───────────
 function miniGenie() {
-  // popiersie dżina (głowa i ramiona) – ten sam rysunek co w intro
-  return h('div', { class: 'mini-genie', html: GenieSVG({ id: 'gm' }).replace('viewBox="0 0 420 660"', 'viewBox="60 24 300 290"') });
+  // twarz dżina z okładki (gdy brak zdjęcia – lampa)
+  return h('div', { class: 'mini-genie' + (S.coverOk ? ' photo' : ''), html: S.coverOk ? '' : Scene.lamp() });
 }
 
 function tileEl(t, group, i) {
@@ -144,7 +144,7 @@ function renderHome(animate = true) {
   home.classList.toggle('animate', !!animate);
   const firstTime = S.settings && !S.settings.usedTiles;
   home.replaceChildren(
-    h('div', { class: 'home-bg', html: Scene.backdrop() }),
+    S.coverOk ? h('div', { class: 'home-photo' }) : h('div', { class: 'home-bg', html: Scene.backdrop() }),
     h('canvas', { id: 'home-stars', class: 'home-stars' }),
     h('div', { class: 'home-inner' },
       h('div', { class: 'hero' },
@@ -232,16 +232,12 @@ function sheet(title, body, actions) {
 
 function settingsSheet() {
   const st = S.settings;
-  const modeSeg = (mode) => h('div', { class: 'seg wide' }, [['full', 'Pełne'], ['short', 'Krótkie'], ['off', 'Wyłączone']].map(([v, l]) =>
-    h('button', { class: 'seg-btn' + (mode === v ? ' on' : ''), onclick: async (e) => { S.settings = await djin.setSettings({ intro: { mode: v } }); e.currentTarget.parentElement.replaceWith(modeSeg(v)); } }, l)));
-  const soundRow = () => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.intro.sound, onchange: async (e) => { S.settings = await djin.setSettings({ intro: { sound: e.target.checked } }); } }), 'Dźwięk w intro (cichy dzwoneczek)');
   const mig = (S.info.startInfo.migrated || []).filter((m) => !m.error);
   let closeFn = null;
   const body = h('div', null,
-    h('div', { class: 'field' }, h('label', null, 'Intro z dżinem przy starcie'), modeSeg(st.intro.mode),
-      h('p', { class: 'note' }, 'Pełne – baśniowy prolog i scena z lampą (ok. 18 s, zawsze można pominąć). Krótkie – dżin wita się w 3 sekundy.')),
-    h('div', { class: 'field' }, soundRow()),
-    h('div', { class: 'field' }, h('button', { class: 'btn', onclick: () => { closeFn && closeFn(); playIntro('full'); } }, ic('play', 15), 'Obejrzyj intro teraz')),
+    h('div', { class: 'field' }, h('label', null, 'Okładka z dżinem'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.cover.show, onchange: async (e) => { S.settings = await djin.setSettings({ cover: { show: e.target.checked } }); } }), 'Pokazuj okładkę przy starcie'),
+      h('button', { class: 'btn', style: { marginTop: '10px' }, onclick: () => { closeFn && closeFn(); showCover(); } }, ic('play', 15), 'Pokaż okładkę teraz')),
     h('div', { class: 'field' }, h('label', null, 'Dane'),
       h('p', { class: 'note' }, 'Wszystkie dane uczniów zostają w folderze danych Djina na tym komputerze. Każdy moduł ma własną kopię zapasową (Ustawienia modułu → Dane i kopia zapasowa).'),
       mig.length ? h('p', { class: 'note ok' }, ic('check', 14), ' Przeniesiono dane z: ' + mig.map((m) => m.from).join(', ')) : null,
@@ -253,71 +249,48 @@ function settingsSheet() {
   closeFn = sheet('Ustawienia Djina', body);
 }
 
-// ─────────── intro ───────────
-let intro = null, raf = null;
-function playIntro(mode, { first = false } = {}) {
+// ─────────── okładka ───────────
+// Statyczna okładka: fotorealistyczny dżin zapraszający gestem, obok – zaproszenie i przycisk.
+const COVER = 'assets/okladka.jpg';
+function coverAvailable() {
+  return new Promise((r) => { const im = new Image(); im.onload = () => r(true); im.onerror = () => r(false); im.src = COVER; });
+}
+
+function showCover() {
   return new Promise((resolve) => {
-    document.body.classList.add('intro-on');
-    const host = document.getElementById('intro-root');
-    intro = new Intro(host, { mode, sound: S.settings.intro.sound });
-    const t0 = performance.now();
-    let skipTo = 0;
-    const finish = () => {
-      cancelAnimationFrame(raf);
+    const root = document.getElementById('cover-root');
+    document.body.classList.add('cover-on');
+    const close = () => {
       document.removeEventListener('keydown', onKey);
-      intro.destroy(); intro = null;
-      document.body.classList.remove('intro-on');
-      resolve();
-    };
-    const exit = (fast) => {
-      if (intro.exitAt != null) return;
-      const now = performance.now() - t0 + skipTo;
-      intro.exitAt = fast ? now - 300 : now;
-      if (!fast && intro.audio.on) intro.audio.chime();
+      cv.classList.add('leaving');
       document.body.classList.add('home-enter');
       renderHome(true);
-      setTimeout(finish, fast ? 700 : 1000);
+      setTimeout(() => { cv.remove(); document.body.classList.remove('cover-on', 'home-enter'); resolve(); }, 650);
     };
-    const onKey = (e) => { if (e.key === 'Escape') exit(true); if (e.key === 'Enter' && intro.t > intro.S.cta) exit(false); };
+    const onKey = (e) => { if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') { e.preventDefault(); close(); } };
+    const cv = h('div', { class: 'cover' + (S.coverOk ? '' : ' no-photo') },
+      S.coverOk ? h('img', { class: 'cover-img', src: COVER, alt: 'Dżin zaprasza gestem do skorzystania z jego usług' }) : h('div', { class: 'cover-lamp', html: Scene.lamp() }),
+      h('div', { class: 'cover-shade' }),
+      h('div', { class: 'cover-panel' },
+        h('div', { class: 'cover-logo' }, 'Djin'),
+        h('div', { class: 'cover-tag' }, 'magiczny pomocnik od dokumentów'),
+        h('blockquote', { class: 'cover-quote' }, '„Witaj! Powiedz tylko słowo – IPET, WOPFU, oceny i urzędowe pisma przygotuję za Ciebie.”'),
+        h('button', { class: 'cover-cta', onclick: close, autofocus: true }, h('span', { class: 'spark' }, '✦'), ' Wypowiedz życzenie ', h('span', { class: 'spark' }, '✦')),
+        h('div', { class: 'cover-note' }, ic('shield', 14), ' Dane uczniów zostają na tym komputerze.')),
+      h('label', { class: 'cover-skip' }, h('input', { type: 'checkbox', onchange: async (e) => { S.settings = await djin.setSettings({ cover: { show: !e.target.checked } }); } }), 'Nie pokazuj okładki przy starcie'),
+      h('div', { class: 'cover-win' },
+        h('button', { class: 'wbtn', title: 'Minimalizuj', onclick: () => djin.windowControl('minimize'), html: dIcon('min', 14, 1.8) }),
+        h('button', { class: 'wbtn', title: 'Maksymalizuj', onclick: () => djin.windowControl('maximize'), html: dIcon('max', 13, 1.8) }),
+        h('button', { class: 'wbtn close', title: 'Zamknij', onclick: () => djin.windowControl('close'), html: dIcon('close', 14, 1.8) })));
+    root.append(cv);
     document.addEventListener('keydown', onKey);
-    intro.ctaBtn.addEventListener('click', () => exit(false));
-    intro.skipBtn.addEventListener('click', () => exit(true));
-    const drawSound = () => { intro.soundBtn.innerHTML = dIcon(intro.audio.on ? 'sound' : 'mute', 18, 1.6); intro.soundBtn.title = intro.audio.on ? 'Wycisz' : 'Włącz dźwięk'; };
-    drawSound();
-    intro.soundBtn.addEventListener('click', async () => { intro.audio.on = !intro.audio.on; drawSound(); S.settings = await djin.setSettings({ intro: { sound: intro.audio.on } }); if (intro.audio.on) intro.audio.chime(); });
-    const drawMode = () => {
-      intro.modeBox.replaceChildren(h('span', null, 'Przy starcie:'), ...[['full', 'pełne intro'], ['short', 'krótkie'], ['off', 'bez intro']].map(([v, l]) =>
-        h('button', { class: S.settings.intro.mode === v ? 'on' : '', onclick: async () => { S.settings = await djin.setSettings({ intro: { mode: v } }); drawMode(); } }, l)));
-    };
-    drawMode();
-    // krótkie intro przechodzi samo do kafelków
-    const autoAt = mode === 'short' ? 4200 : null;
-    const loop = () => {
-      const t = performance.now() - t0 + skipTo;
-      intro.frame(t);
-      if (autoAt && t > autoAt && intro.exitAt == null) exit(false);
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    if (first) djin.setSettings({ introSeen: (S.settings.introSeen || 0) + 1 }).then((s) => { S.settings = s; });
+    requestAnimationFrame(() => cv.classList.add('show'));
   });
 }
 
 // ─────────── start ───────────
 async function init() {
-  const params = new URLSearchParams(location.search);
-  // tryb nagrywania filmu z intro: klatki ustawia skrypt (window.__introFrame)
-  if (params.has('video')) {
-    document.body.classList.add('intro-on', 'video');
-    S.settings = { intro: { sound: false, mode: params.get('video') || 'full' } };
-    const it = new Intro(document.getElementById('intro-root'), { mode: params.get('video') || 'full', video: true });
-    window.__introFrame = (t) => { it.frame(t); return true; };
-    window.__introExit = (t) => { it.exitAt = t; return true; };
-    window.__introTimes = window.INTRO_TIMES;
-    window.__introCta = it.S.cta;
-    return;
-  }
-  [S.info, S.settings] = await Promise.all([djin.info(), djin.settings()]);
+  [S.info, S.settings, S.coverOk] = await Promise.all([djin.info(), djin.settings(), coverAvailable()]);
   S.ai = S.info.ai;
   S.pion = S.settings.pion || 'b';
   document.body.classList.add('platform-' + S.info.platform);
@@ -326,10 +299,8 @@ async function init() {
   djin.on('djin:ai', (a) => { S.ai = a; renderTopbar(); if (S.view === 'home') { const m = document.querySelector('.more'); if (m) renderHome(false); } });
   document.getElementById('topbar').addEventListener('dblclick', (e) => { if (!e.target.closest('button')) djin.windowControl('maximize').then((m) => { S.maximized = m; renderTopbar(); }); });
   renderTopbar();
-  const mode = params.get('intro') || S.settings.intro.mode;
-  if (mode !== 'off') {
-    await playIntro(S.settings.introSeen ? mode : 'full', { first: true });
-  } else renderHome(true);
+  if (S.settings.cover.show) await showCover();
+  else renderHome(true);
   for (const m of (S.info.startInfo.migrated || [])) {
     if (m.error) toast(`Nie udało się przenieść danych z ${m.from}: ${m.error}`, 'error', 9000);
     else toast(`Djin przeniósł Twoje dane z aplikacji ${m.from} – znajdziesz je w module „${m.module}”.`, 'info', 9000);

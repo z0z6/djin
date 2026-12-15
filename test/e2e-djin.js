@@ -11,7 +11,7 @@ const electron = require('electron'); // ścieżka do binarki
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'djin-e2e-'));
 const data = path.join(tmp, 'dane'), shots = path.join(tmp, 'zrzuty'), exp = path.join(tmp, 'eksport');
 fs.mkdirSync(data, { recursive: true });
-fs.writeFileSync(path.join(data, 'djin.json'), JSON.stringify({ intro: { mode: 'off' }, usedTiles: true }));
+fs.writeFileSync(path.join(data, 'djin.json'), JSON.stringify({ cover: { show: false }, usedTiles: true }));
 
 const enc = encodeURIComponent;
 const tile = (i) => `document.querySelector('.tb-home') && document.querySelector('.tb-home').click(); new Promise(r => setTimeout(() => { document.querySelectorAll('.tile')[${i}].click(); r(true); }, 500))`;

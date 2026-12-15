@@ -36,9 +36,7 @@ const SHELL = [
   ...INTER,
   [nm('@fontsource-variable', 'cinzel', 'files', 'cinzel-latin-ext-wght-normal.woff2'), 'fonts/cinzel-latin-ext.woff2'],
   [nm('@fontsource-variable', 'cinzel', 'files', 'cinzel-latin-wght-normal.woff2'), 'fonts/cinzel-latin.woff2'],
-  [nm('@fontsource', 'cinzel-decorative', 'files', 'cinzel-decorative-latin-700-normal.woff2'), 'fonts/cinzel-decorative-700.woff2'],
-  // baśniowa narracja intro
-  ...['500-italic', '600-normal', '600-italic'].flatMap((w) => ['latin', 'latin-ext'].map((r) => [nm('@fontsource', 'cormorant-garamond', 'files', `cormorant-garamond-${r}-${w}.woff2`), `fonts/cormorant-${r}-${w}.woff2`]))
+  [nm('@fontsource', 'cinzel-decorative', 'files', 'cinzel-decorative-latin-700-normal.woff2'), 'fonts/cinzel-decorative-700.woff2']
 ];
 
 const sets = [

@@ -1,6 +1,6 @@
 'use strict';
 // Djin – proces główny powłoki.
-// Okno Djina (BaseWindow) zawiera widok powłoki (intro z dżinem, kafelki zadań, pasek górny)
+// Okno Djina (BaseWindow) zawiera widok powłoki (okładka z dżinem, kafelki zadań, pasek górny)
 // oraz widoki modułów: Asystent IPET (orzeczenia), KSzOF-B i KSzOF-WF (kwestionariusze), Wzory.
 const { app, BaseWindow, WebContentsView, ipcMain, protocol, session, nativeTheme, shell, dialog } = require('electron');
 const path = require('path');

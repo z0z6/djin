@@ -1,11 +1,10 @@
 'use strict';
-// Ustawienia powłoki Djina (intro, dźwięk, podpowiedzi) – mały plik JSON w folderze danych.
+// Ustawienia powłoki Djina (okładka, podpowiedzi) – mały plik JSON w folderze danych.
 const fs = require('fs');
 const path = require('path');
 
 const DEFAULTS = {
-  intro: { mode: 'full', sound: false }, // full – pełne intro przy każdym starcie, short – skrócone, off – od razu kafelki
-  introSeen: 0,
+  cover: { show: true }, // okładka z dżinem przy starcie (false – od razu kafelki)
   hints: true,
   pion: 'b' // ostatnio wybrany kwestionariusz: 'b' (pion B) albo 'wf'
 };
