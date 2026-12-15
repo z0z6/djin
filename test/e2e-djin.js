@@ -30,7 +30,7 @@ const steps = [
   ['wz-doc', 'wzory', "state.student = { key: 'x', personal: { imie: 'Ala', nazwisko: 'Testowa', klasa: 'II a' } }; openTemplate('kopia_potwierdzenie'); exportDocx(currentDoc(), 'test').then(() => true)", 1500]
 ];
 const env = { ...process.env, DJIN_DATA_DIR: data, DJIN_SHOTS: shots, DJIN_EXPORT_DIR: exp, DJIN_STEPS: steps.map(([n, t, js, ms]) => `${n}@${t}=${enc(js)}=${ms}`).join(',') };
-const r = spawnSync(electron, [path.join(__dirname, '..'), '--no-sandbox'], { env, encoding: 'utf8', timeout: 180000 });
+const r = spawnSync(electron, [path.join(__dirname, '..'), '--no-sandbox'], { env, encoding: 'utf8', timeout: 300000 });
 if (r.status !== 0 && !fs.existsSync(path.join(shots, 'b-op.json'))) { console.log(r.stdout, r.stderr); }
 
 const read = (f) => { const t = fs.readFileSync(path.join(shots, f), 'utf8'); try { return JSON.parse(JSON.parse(t)); } catch (_) { return JSON.parse(t); } };

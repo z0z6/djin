@@ -14,26 +14,38 @@
   function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
 
   // ─────────── scenariusz (ms) ───────────
-  const FULL = {
+  // Prolog „Dawno, dawno temu…” trwa PRO ms; scena z lampą zaczyna się po nim
+  const PRO = 5600;
+  const shift = (o, d) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v.map((x) => (x < 0 ? x : x + d)) : v < 0 ? v : v + d]));
+  const BASE = {
     fadeIn: [0, 1400], title: [500, 1600], titleOut: [3300, 4300],
     lamp: [900, 2100], rub: [2100, 3100], lid: 3050, smoke: [3050, 6400],
     genie: [4700, 6900], wave: [6600, 8600], burst: 6900,
     bubble: 7600, typeStart: 8000, cta: 11600
   };
+  const FULL = Object.assign(shift(BASE, PRO), { prologue: [0, PRO + 900] });
   const SHORT = {
+    prologue: null,
     fadeIn: [0, 500], title: [-1, -1], titleOut: [-1, -1],
     lamp: [0, 400], rub: [-1, -1], lid: 300, smoke: [300, 1800],
     genie: [700, 1800], wave: [1700, 3100], burst: 1800,
     bubble: 1900, typeStart: 2100, cta: 2600
   };
   const LINES_FULL = [
-    { text: 'Salam! Jestem Djin, duch tej lampy.', cls: 'b1' },
-    { text: 'Spełniam życzenia… dokumentowe! IPET, WOPFU, oceny z kwestionariusza i urzędowe wzory – przygotuję je za Ciebie w kilka chwil.', cls: 'b2' },
-    { text: 'Dane uczniów zostają na tym komputerze.', cls: 'b3' }
+    { text: 'Oto jestem! Djin, duch złotej lampy.', cls: 'b1' },
+    { text: 'Trzy życzenia? Spełnię ich znacznie więcej: IPET, WOPFU, oceny z kwestionariusza i urzędowe pisma powstaną jak za dotknięciem czarodziejskiej różdżki.', cls: 'b2' },
+    { text: 'Dane uczniów strzegę jak skarbu – nie opuszczają tego komputera.', cls: 'b3' }
   ];
+  const PROLOGUE = [
+    { text: 'awno, dawno temu,', cap: 'D' },
+    { text: 'za siedmioma górami i siedmioma pustyniami,' },
+    { text: 'w złotej lampie drzemał dżin,' },
+    { text: 'który znał wszystkie szkolne dokumenty…' }
+  ];
+  const PRO_LINE = 1150, PRO_START = 600, WORD_MS = 95;
   const LINES_SHORT = [
     { text: 'Witaj ponownie!', cls: 'b1' },
-    { text: 'Jakie masz dziś życzenie?', cls: 'b2' }
+    { text: 'Jakie życzenie mam dziś spełnić?', cls: 'b2' }
   ];
   const CHAR_MS = 22;
   // przycisk pojawia się, gdy dżin skończy mówić
@@ -47,6 +59,39 @@
   const GENIE = { x: TIP.x - 205 * GS + 6, y: TIP.y - 640 * GS - 10, w: 420 * GS, h: GENIE_H };
   const HAND_R = { x: GENIE.x + 400 * GS, y: GENIE.y + 360 * GS };
   const BODY = { x: GENIE.x + 210 * GS, y: GENIE.y + 300 * GS };
+
+  // Obłoki – rysowane raz (rozmyte owale), potem tylko przesuwane
+  function makeClouds() {
+    const R = rng(91);
+    const out = [];
+    for (let i = 0; i < 6; i++) {
+      const cw = 360 + R() * 340, ch = 110 + R() * 60;
+      const pad = 150;
+      const cv = document.createElement('canvas');
+      cv.width = cw + pad * 2; cv.height = ch + pad * 2;
+      const g = cv.getContext('2d');
+      g.filter = 'blur(12px)';
+      for (let j = 0; j < 9; j++) {
+        const x = pad + R() * cw, y = pad + ch * 0.35 + R() * ch * 0.45, rx = 50 + R() * 90, ry = 24 + R() * 34;
+        const gr = g.createLinearGradient(0, y - ry, 0, y + ry);
+        gr.addColorStop(0, 'rgba(196,178,255,0.55)'); gr.addColorStop(0.45, 'rgba(110,88,200,0.45)'); gr.addColorStop(1, 'rgba(40,28,100,0.25)');
+        g.fillStyle = gr;
+        g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 6.283); g.fill();
+      }
+      out.push({ img: cv, x: R(), y: 0.04 + R() * 0.32, v: 0.006 + R() * 0.01, a: 0.45 + R() * 0.3 });
+    }
+    return out;
+  }
+  // Ziarno „papieru” – delikatna faktura ilustracji z książki
+  let grain = null;
+  function grainUrl() {
+    if (grain) return grain;
+    const c = document.createElement('canvas'); c.width = c.height = 220;
+    const g = c.getContext('2d'); const d = g.createImageData(220, 220); const R = rng(5);
+    for (let i = 0; i < d.data.length; i += 4) { const v = 110 + R() * 145; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+    g.putImageData(d, 0, 0);
+    return (grain = c.toDataURL('image/png'));
+  }
 
   function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
 
@@ -71,7 +116,8 @@
       r.innerHTML = '<div class="intro-sky"></div>';
       this.skyCanvas = el('canvas', 'sky-canvas');
       this.backdrop = el('div', 'backdrop', Scene.backdrop());
-      r.append(this.skyCanvas, this.backdrop);
+      this.cloudCanvas = el('canvas', 'sky-canvas clouds');
+      r.append(this.skyCanvas, this.backdrop, this.cloudCanvas);
       this.stage = el('div', 'stage');
       this.cushion = el('div', 'cushion', Scene.cushion());
       this.lampGlow = el('div', 'lamp-glow');
@@ -79,8 +125,9 @@
       this.smokeCanvas = el('canvas', 'fx smoke');
       this.genie = el('div', 'genie', GenieSVG({ id: 'gi' }));
       this.frontCanvas = el('canvas', 'fx front');
-      this.title = el('div', 'intro-title', '<div class="logo">Djin</div><div class="tag">magiczny pomocnik od dokumentów</div>');
-      this.bubble = el('div', 'bubble');
+      this.title = el('div', 'intro-title', '<div class="logo">Djin</div><div class="tag">baśń o dokumentach, które piszą się same</div>');
+      this.bubble = el('div', 'bubble scroll');
+      this.bubble.append(el('div', 'rod top'), el('div', 'rod bottom'));
       this.bubbleText = el('div', 'bubble-text');
       this.bubble.appendChild(this.bubbleText);
       this.lineEls = this.LINES.map((l) => { const p = el('p', l.cls); this.bubbleText.appendChild(p); return p; });
@@ -91,8 +138,24 @@
       this.black = el('div', 'black');
       for (const c of [this.cushion, this.lampGlow, this.lamp, this.smokeCanvas, this.genie, this.frontCanvas, this.title, this.bubble, this.cta]) this.stage.appendChild(c);
       r.appendChild(this.stage);
+      r.appendChild(el('div', 'vignette'));
       r.appendChild(this.flash);
       r.appendChild(this.black);
+      // nad zaciemnieniem: rama księgi i prolog „Dawno, dawno temu…”
+      this.over = el('div', 'stage over');
+      this.frameEl = el('div', 'book-frame', Scene.frame());
+      this.prologue = el('div', 'prologue');
+      this.proLines = PROLOGUE.map((l) => {
+        const p = el('p', 'pro-line');
+        if (l.cap) { const c = el('span', 'dropcap', l.cap); p.appendChild(c); p.__cap = c; }
+        p.__words = l.text.split(' ').map((w, i, a) => { const sp = el('span', 'w', w + (i < a.length - 1 ? ' ' : '')); p.appendChild(sp); return sp; });
+        this.prologue.appendChild(p);
+        return p;
+      });
+      this.over.append(this.frameEl, this.prologue);
+      r.appendChild(this.over);
+      r.appendChild(el('div', 'grain', ''));
+      r.querySelector('.grain').style.backgroundImage = `url(${grainUrl()})`;
       // sterowanie (poza sceną – zawsze w rogach okna)
       this.ui = el('div', 'intro-ui');
       this.skipBtn = el('button', 'intro-skip', 'Pomiń <span class="kbd">Esc</span>');
@@ -124,6 +187,7 @@
       this.sparks = [];
       const RK = rng(23);
       for (let i = 0; i < 70; i++) this.sparks.push({ a: RK() * 6.28, d: 60 + RK() * 260, s: 3 + RK() * 9, life: 700 + RK() * 900, delay: RK() * 500, rot: RK() * 3 });
+      this.clouds = makeClouds();
       this.idleSparks = [];
       const RI = rng(31);
       for (let i = 0; i < 18; i++) this.idleSparks.push({ x: GENIE.x - 60 + RI() * (GENIE.w + 120), y: GENIE.y + RI() * GENIE.h * 0.8, p: RI() * 9000, s: 3 + RI() * 6 });
@@ -134,6 +198,7 @@
       const s = Math.min(w / W, h / H);
       this.scale = s;
       this.stage.style.transform = `translate(${(w - W * s) / 2}px, ${(h - H * s) / 2}px) scale(${s})`;
+      this.over.style.transform = this.stage.style.transform;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const k = s * dpr;
       for (const c of [this.smokeCanvas, this.frontCanvas]) {
@@ -144,6 +209,8 @@
       // niebo i tło – na całe okno (gwiazdy we współrzędnych okna, wydmy przyklejone do dołu)
       this.skyCanvas.width = Math.round(w * dpr); this.skyCanvas.height = Math.round(h * dpr);
       this.skyCanvas.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.cloudCanvas.width = Math.round(w * dpr); this.cloudCanvas.height = Math.round(h * dpr);
+      this.cloudCanvas.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
       this.vw = w; this.vh = h;
       const bh = Math.max(h, (w / W) * H);
       Object.assign(this.backdrop.style, { width: w + 'px', height: bh + 'px', top: (h - bh) + 'px' });
@@ -153,8 +220,12 @@
     frame(t) {
       const S = this.S;
       this.t = t;
-      // ściemnienie na starcie
-      this.black.style.opacity = 1 - ease(seg(t, S.fadeIn[0], S.fadeIn[1]));
+      // ściemnienie: w prologu noc ledwie prześwituje, potem odsłania się scena
+      if (S.prologue) this.black.style.opacity = t < S.fadeIn[0] ? lerp(1, 0.84, ease(seg(t, 0, 1400))) : lerp(0.84, 0, ease(seg(t, S.fadeIn[0], S.fadeIn[1])));
+      else this.black.style.opacity = 1 - ease(seg(t, S.fadeIn[0], S.fadeIn[1]));
+      this.frameEl.style.opacity = S.prologue ? ease(seg(t, 150, 1500)) : ease(seg(t, 0, 500));
+      this.drawPrologue(t);
+      this.drawClouds(t);
 
       // tytuł
       if (S.title[0] >= 0) {
@@ -259,6 +330,68 @@
       g.wisp3 && g.wisp3.setAttribute('d', `M160 420 C ${128 - o2} 450, ${150 - o1} 500, ${188 - o1} 520`);
     }
 
+    drawPrologue(t) {
+      const S = this.S;
+      if (!S.prologue) { this.prologue.style.display = 'none'; return; }
+      const out = ease(seg(t, S.prologue[1] - 1500, S.prologue[1]));
+      this.prologue.style.display = out >= 1 ? 'none' : '';
+      this.prologue.style.opacity = 1 - out;
+      this.prologue.style.transform = `translate(-50%, -50%) scale(${1 + out * 0.06})`;
+      this.proLines.forEach((p, i) => {
+        const t0 = PRO_START + i * PRO_LINE;
+        if (p.__cap) {
+          const u = easeOut(seg(t, t0 - 250, t0 + 700));
+          p.__cap.style.opacity = u;
+          p.__cap.style.transform = `scale(${lerp(1.5, 1, u)})`;
+          p.__cap.style.filter = `blur(${(1 - u) * 8}px) drop-shadow(0 0 ${12 + 18 * Math.sin(t / 500) ** 2}px rgba(242,193,78,.6))`;
+        }
+        p.__words.forEach((w, j) => {
+          const u = easeOut(seg(t, t0 + j * WORD_MS, t0 + j * WORD_MS + 650));
+          w.style.opacity = u;
+          w.style.filter = u < 1 ? `blur(${(1 - u) * 6}px)` : '';
+          w.style.transform = `translateY(${(1 - u) * 10}px)`;
+        });
+      });
+    }
+
+    drawClouds(t) {
+      const c = this.cloudCanvas.getContext('2d');
+      const VW = this.vw, VH = this.vh;
+      c.clearRect(0, 0, VW, VH);
+      const k = Math.max(0.7, this.scale);
+      for (const cl of this.clouds) {
+        const span = VW + cl.img.width * k;
+        const x = ((cl.x * VW + t * cl.v * k) % span + span) % span - cl.img.width * k;
+        c.globalAlpha = cl.a;
+        c.drawImage(cl.img, x, cl.y * VH, cl.img.width * k, cl.img.height * k);
+      }
+      c.globalAlpha = 1;
+      // latający dywan – przelatuje daleko na niebie
+      const per = 32000, t0 = (this.S.prologue ? PRO : 0) + 9500;
+      if (t > t0) {
+        const u = ((t - t0) % per) / 9000;
+        if (u < 1) this.drawCarpet(c, lerp(-0.12, 1.1, u) * VW, (0.26 - 0.13 * u + Math.sin(u * 9) * 0.012) * VH, 0.9 * k, t);
+      }
+    }
+
+    drawCarpet(c, x, y, k, t) {
+      c.save(); c.translate(x, y); c.scale(k, k); c.rotate(-0.08);
+      const w = 74, hgt = 15, wave = (i) => Math.sin(t / 160 + i * 0.9) * 3;
+      c.beginPath();
+      for (let i = 0; i <= 8; i++) c.lineTo(-w / 2 + (w * i) / 8, wave(i));
+      for (let i = 8; i >= 0; i--) c.lineTo(-w / 2 + (w * i) / 8, hgt + wave(i) * 0.8);
+      c.closePath();
+      c.fillStyle = '#8f1d3a'; c.fill();
+      c.strokeStyle = '#f2c14e'; c.lineWidth = 1.6; c.stroke();
+      c.strokeStyle = 'rgba(242,193,78,.75)'; c.lineWidth = 1;
+      for (let i = 0; i < 4; i++) { const yy = hgt + wave(i < 2 ? 0 : 8) * 0.8; c.beginPath(); c.moveTo((i < 2 ? -w / 2 - 2 : w / 2 + 2), 2 + i % 2 * 9); c.lineTo((i < 2 ? -w / 2 - 7 : w / 2 + 7), 4 + i % 2 * 9 + yy * 0); c.stroke(); }
+      // mała postać na dywanie (sylwetka)
+      c.fillStyle = '#1a1240';
+      c.beginPath(); c.ellipse(4, wave(4) - 8, 6, 9, 0, 0, 6.283); c.fill();
+      c.beginPath(); c.arc(4, wave(4) - 20, 5, 0, 6.283); c.fill();
+      c.restore();
+    }
+
     drawSky(t) {
       const c = this.skyCanvas.getContext('2d');
       const VW = this.vw, VH = this.vh;
@@ -359,6 +492,7 @@
       if (!this.audio.on || this.opts.video) return;
       const S = this.S;
       const cue = (name, at, fn) => { if (at >= 0 && t >= at && !this.cues.has(name)) { this.cues.add(name); if (t - at < 600) fn(); } };
+      if (S.prologue) cue('pro', 300, () => this.audio.harp());
       cue('rub', S.rub[0], () => this.audio.shimmer());
       cue('lid', S.lid, () => this.audio.whoosh());
       cue('genie', S.genie[0] + 300, () => this.audio.chime());
@@ -397,6 +531,7 @@
       o.connect(g); g.connect(this.master); o.start(c.currentTime + at); o.stop(c.currentTime + at + dur + 0.05);
     }
     chime() { [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, i) => this.tone(f, i * 0.09, 1.4, 'triangle', 0.4)); }
+    harp() { [392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5].forEach((f, i) => this.tone(f, i * 0.075, 1.8, 'triangle', 0.22)); }
     shimmer() { [1760, 2093, 2349, 2637, 2093, 2637, 3136].forEach((f, i) => this.tone(f, i * 0.12, 0.5, 'sine', 0.18)); }
     whoosh() {
       const c = this.ensure(); if (!c) return;
@@ -412,5 +547,5 @@
   }
 
   root.Intro = Intro;
-  root.INTRO_TIMES = { FULL, SHORT };
+  root.INTRO_TIMES = { FULL, SHORT, PRO };
 })(window);

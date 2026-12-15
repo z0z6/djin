@@ -239,7 +239,7 @@ function settingsSheet() {
   let closeFn = null;
   const body = h('div', null,
     h('div', { class: 'field' }, h('label', null, 'Intro z dżinem przy starcie'), modeSeg(st.intro.mode),
-      h('p', { class: 'note' }, 'Pełne – cała scena z lampą (ok. 12 s, zawsze można pominąć). Krótkie – dżin wita się w 3 sekundy.')),
+      h('p', { class: 'note' }, 'Pełne – baśniowy prolog i scena z lampą (ok. 18 s, zawsze można pominąć). Krótkie – dżin wita się w 3 sekundy.')),
     h('div', { class: 'field' }, soundRow()),
     h('div', { class: 'field' }, h('button', { class: 'btn', onclick: () => { closeFn && closeFn(); playIntro('full'); } }, ic('play', 15), 'Obejrzyj intro teraz')),
     h('div', { class: 'field' }, h('label', null, 'Dane'),

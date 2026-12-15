@@ -22,6 +22,8 @@ jobs:
       - run: npm ci
       - name: Testy (powłoka, Wzory, Asystent IPET, KSzOF-B, KSzOF-WF)
         run: npm test
+      - name: Binarka Electrona
+        run: node node_modules/electron/install.js
       - name: Test całej aplikacji w Electronie (kafelki → moduły, eksport, strażnik)
         run: xvfb-run -a -s "-screen 0 1400x900x24" npm run test:e2e
 

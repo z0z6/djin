@@ -5,11 +5,12 @@
 Dodaje do nich bibliotekę wzorów (MEN, ORE, kuratoria), wypełnianie własnych wzorów i pisanie dokumentów na podstawie dokumentów źródłowych.
 Całość jest opakowana w baśniową oprawę: intro z dżinem, który wyłania się z lampy, i prosty ekran z kafelkami zadań.
 
+![Prolog intro – „Dawno, dawno temu…”](docs/zrzuty/0-prolog.png)
 ![Intro – dżin wyłania się z lampy](docs/zrzuty/1-intro.png)
 
 ## Jak to działa dla użytkownika
 
-1. **Intro** – dżin wyłania się z lampy i zaprasza: „Wypowiedz życzenie”. Intro można pominąć (`Esc`), a w ustawieniach wybrać, jak ma wyglądać przy starcie: *pełne* (ok. 12 s), *krótkie* (3 s) albo *bez intro*. Dźwięk jest syntezowany w aplikacji i domyślnie wyłączony.
+1. **Intro w stylu baśni** – złota rama księgi i prolog „Dawno, dawno temu, za siedmioma górami i siedmioma pustyniami, w złotej lampie drzemał dżin…”. Potem odsłania się nocna pustynia z obłokami i latającym dywanem, z lampy unosi się dym, wyłania się dżin, a jego słowa pojawiają się na zwoju pergaminu. Na koniec zaprasza: „Wypowiedz życzenie”. Intro można pominąć (`Esc`), a w ustawieniach wybrać, jak ma wyglądać przy starcie: *pełne* (ok. 18 s), *krótkie* (3 s) albo *bez intro*. Dźwięk jest syntezowany w aplikacji i domyślnie wyłączony.
 2. **Kafelki** – jedno pytanie: *„Jakie masz życzenie?”* i trzy kolumny według tego, **od czego zaczynasz**:
 
 | Zaczynasz od… | Kafelki | Moduł |
@@ -84,7 +85,7 @@ src/
 
 Dzięki temu aktualizację modułu z repozytorium źródłowego robi się kopiowaniem katalogu `src/` (i ewentualnie poprawką w `bridges.js`, jeśli zmieniły się nazwy funkcji interfejsu).
 
-**Intro** jest funkcją czasu (`Intro.frame(t)`): lampa, dym (cząsteczki z ziarnem losowania), dżin (SVG), iskry i tekst. Dlatego działa płynnie na żywo, można je pominąć i nagrać do filmu:
+**Intro** jest funkcją czasu (`Intro.frame(t)`): prolog, rama księgi, obłoki, latający dywan, lampa, dym (cząsteczki z ziarnem losowania), dżin (SVG), iskry i tekst na zwoju. Dlatego działa płynnie na żywo, można je pominąć i nagrać do filmu:
 
 ```bash
 xvfb-run -a -s "-screen 0 1920x1080x24" npx electron scripts/render-intro.js intro-djin.mp4 1920 1080

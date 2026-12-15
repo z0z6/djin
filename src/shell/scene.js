@@ -107,5 +107,39 @@
   <path fill="url(#bd-dune3)" d="M0 920 C 300 880, 700 900, 1000 930 C 1240 954, 1440 930, 1600 920 L 1600 1000 L 0 1000 Z"/>
 </svg>`;
 
-  root.Scene = { lamp, cushion, backdrop };
+  // Złota rama „księgi baśni” (współrzędne sceny 1600×1000): podwójna linia, zawijasy w narożnikach, kartusz u góry
+  const frame = () => {
+    const corner = `<g class="fr-corner">
+      <path d="M44 150 C 44 96, 96 44, 150 44" fill="none" stroke="url(#fr-gold)" stroke-width="3"/>
+      <path d="M58 118 C 58 84, 84 58, 118 58" fill="none" stroke="url(#fr-gold)" stroke-width="1.6" stroke-opacity=".8"/>
+      <path d="M44 44 C 70 44, 92 56, 100 78 C 106 96, 92 108, 80 100 C 70 94, 74 80, 86 82" fill="none" stroke="url(#fr-gold)" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M44 44 C 44 70, 56 92, 78 100 C 96 106, 108 92, 100 80 C 94 70, 80 74, 82 86" fill="none" stroke="url(#fr-gold)" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M150 44 C 170 36, 186 40, 196 50 C 184 46, 170 48, 160 54 Z" fill="url(#fr-gold)"/>
+      <path d="M44 150 C 36 170, 40 186, 50 196 C 46 184, 48 170, 54 160 Z" fill="url(#fr-gold)"/>
+      <circle cx="44" cy="44" r="6" fill="url(#fr-gold)"/><circle cx="44" cy="44" r="2.5" fill="#e0245e"/>
+    </g>`;
+    return `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" class="frame-svg" aria-hidden="true">
+  <defs>
+    <linearGradient id="fr-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1b8"/><stop offset="0.45" stop-color="#e9b544"/><stop offset="1" stop-color="#9c6a14"/></linearGradient>
+  </defs>
+  <rect x="26" y="26" width="1548" height="948" rx="10" fill="none" stroke="url(#fr-gold)" stroke-width="2.4" stroke-opacity=".85"/>
+  <rect x="36" y="36" width="1528" height="928" rx="6" fill="none" stroke="url(#fr-gold)" stroke-width="1" stroke-opacity=".5" stroke-dasharray="2 7"/>
+  ${corner}
+  <g transform="translate(1600 0) scale(-1 1)">${corner}</g>
+  <g transform="translate(0 1000) scale(1 -1)">${corner}</g>
+  <g transform="translate(1600 1000) scale(-1 -1)">${corner}</g>
+  <g class="fr-top">
+    <path d="M700 26 C 730 26, 750 8, 800 8 C 850 8, 870 26, 900 26" fill="#120c33" stroke="url(#fr-gold)" stroke-width="2.4"/>
+    <path d="M800 10 l 7 12 l 12 4 l -12 4 l -7 12 l -7 -12 l -12 -4 l 12 -4 z" fill="url(#fr-gold)"/>
+    <path d="M640 26 C 660 40, 690 40, 710 30 M960 26 C 940 40, 910 40, 890 30" fill="none" stroke="url(#fr-gold)" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+  <g class="fr-bottom" transform="translate(0 1000) scale(1 -1)">
+    <path d="M740 26 C 760 26, 775 14, 800 14 C 825 14, 840 26, 860 26" fill="none" stroke="url(#fr-gold)" stroke-width="2"/>
+    <circle cx="800" cy="22" r="4" fill="url(#fr-gold)"/>
+  </g>
+</svg>`;
+  };
+
+  root.Scene = { lamp, cushion, backdrop, frame };
 })(window);
