@@ -1,0 +1,47 @@
+'use strict';
+// Test całej aplikacji w Electronie (na serwerze: xvfb-run -a node test/e2e-djin.js):
+// start powłoki bez intro, każdy kafelek otwiera właściwy moduł i właściwe miejsce, Wzory składają DOCX.
+const { spawnSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const assert = require('assert');
+
+const electron = require('electron'); // ścieżka do binarki
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'djin-e2e-'));
+const data = path.join(tmp, 'dane'), shots = path.join(tmp, 'zrzuty'), exp = path.join(tmp, 'eksport');
+fs.mkdirSync(data, { recursive: true });
+fs.writeFileSync(path.join(data, 'djin.json'), JSON.stringify({ intro: { mode: 'off' }, usedTiles: true }));
+
+const enc = encodeURIComponent;
+const tile = (i) => `document.querySelector('.tb-home') && document.querySelector('.tb-home').click(); new Promise(r => setTimeout(() => { document.querySelectorAll('.tile')[${i}].click(); r(true); }, 500))`;
+const steps = [
+  ['info.json', 'shell', 'djin.info()', 0],
+  ['home', 'shell', '1', 800],
+  ['t-ipet', 'shell', tile(0), 3500],
+  ['ipet.json', 'ipet', 'JSON.stringify({ view: state.view, want: window.__djinWant })', 0],
+  ['t-roczna', 'shell', tile(5), 3000],
+  ['b-sheet.json', 'kszof-b', "JSON.stringify({ sheet: !!document.querySelector('#sheet-root .sheet'), doc: (document.querySelector('#sheet-root .segmented .on, #sheet-root .seg .on, #sheet-root [aria-selected=true]') || {}).textContent || '' })", 0],
+  ['b-create', 'kszof-b', "document.querySelector('#sheet-root .btn.primary').click(); true", 2000],
+  ['b-op.json', 'kszof-b', 'JSON.stringify({ view: state.view, docType: state.op && state.op.docType, period: state.op && state.op.school.period })', 0],
+  ['b-export.json', 'kszof-b', "(async () => { state.op.person.firstName = 'Ala'; state.op.person.lastName = 'Testowa'; await api.saveOpinion(state.op); const a = await api.exportOpinion(state.op.id, 'docx'); const b = await api.exportOpinion(state.op.id, 'pdf'); return JSON.stringify({ a: a && a.path, b: b && b.path }); })()", 0],
+  ['ipet-guard.json', 'ipet', "api.aiRun({ task: 'test', system: 'x', prompt: 'PESEL ucznia 44051401359' }).then(() => JSON.stringify({ blocked: false }), (e) => JSON.stringify({ blocked: /Strażnik/.test(e.message), msg: e.message }))", 0],
+  ['t-wzory', 'shell', tile(6), 3000],
+  ['wz-doc', 'wzory', "state.student = { key: 'x', personal: { imie: 'Ala', nazwisko: 'Testowa', klasa: 'II a' } }; openTemplate('kopia_potwierdzenie'); exportDocx(currentDoc(), 'test').then(() => true)", 1500]
+];
+const env = { ...process.env, DJIN_DATA_DIR: data, DJIN_SHOTS: shots, DJIN_EXPORT_DIR: exp, DJIN_STEPS: steps.map(([n, t, js, ms]) => `${n}@${t}=${enc(js)}=${ms}`).join(',') };
+const r = spawnSync(electron, [path.join(__dirname, '..'), '--no-sandbox'], { env, encoding: 'utf8', timeout: 180000 });
+if (r.status !== 0 && !fs.existsSync(path.join(shots, 'b-op.json'))) { console.log(r.stdout, r.stderr); }
+
+const read = (f) => { const t = fs.readFileSync(path.join(shots, f), 'utf8'); try { return JSON.parse(JSON.parse(t)); } catch (_) { return JSON.parse(t); } };
+let ok = 0;
+const check = (name, fn) => { try { fn(); ok++; console.log('  ✓ ' + name); } catch (e) { console.log('  ✗ ' + name + '\n    ' + e.message); process.exitCode = 1; } };
+check('powłoka startuje, wszystkie moduły działają', () => { const i = read('info.json'); assert(i.modules.length === 3 && i.modules.every((m) => m.ok), JSON.stringify(i.modules)); });
+check('zrzut ekranu kafelków', () => assert(fs.statSync(path.join(shots, 'home.png')).size > 20000));
+check('kafelek IPET → Asystent IPET, nowe orzeczenie', () => { const s = read('ipet.json'); assert.strictEqual(s.view, 'add'); assert.strictEqual(s.want, 'ipet'); });
+check('kafelek „Ocena roczna” → KSzOF-B, okno nowej oceny', () => assert(read('b-sheet.json').sheet));
+check('nowa ocena: ocena opisowa, okres roczna', () => { const s = read('b-op.json'); assert.strictEqual(s.view, 'editor'); assert.strictEqual(s.docType, 'ocena'); assert.strictEqual(s.period, 'roczna'); });
+check('KSzOF-B w Djinie: eksport DOCX i PDF', () => { const e = read('b-export.json'); assert(e.a && fs.existsSync(e.a) && e.b && fs.existsSync(e.b), JSON.stringify(e)); });
+check('Asystent IPET w Djinie: strażnik prywatności blokuje PESEL', () => assert(read('ipet-guard.json').blocked));
+check('Wzory: zapis DOCX', () => assert(fs.readdirSync(exp).some((f) => f.endsWith('.docx')), 'brak pliku w ' + exp));
+console.log(`\n${ok} zaliczonych · zrzuty: ${shots}`);

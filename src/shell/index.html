@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Powłoka Djina nie łączy się z internetem: wszystko (fonty, grafika, dźwięk) jest lokalne. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:;">
+  <title>Djin</title>
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar" id="topbar"></header>
+    <main id="home" class="home"></main>
+  </div>
+  <div id="intro-root"></div>
+  <div id="sheet-root"></div>
+  <div id="toast-root"></div>
+  <script src="icons.js"></script>
+  <script src="genie.js"></script>
+  <script src="scene.js"></script>
+  <script src="intro.js"></script>
+  <script src="shell.js"></script>
+</body>
+</html>

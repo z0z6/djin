@@ -1,0 +1,91 @@
+{
+  "name": "djin",
+  "productName": "Djin",
+  "version": "0.1.0",
+  "description": "Djin – magiczny kombajn dokumentów SOSW: IPET, WOPFU i ocena wstępna ze skanu orzeczenia (Asystent IPET), WOPFU i oceny śródroczne/roczne z kwestionariusza KSzOF (pion B i WF), wzory MEN/ORE/kuratoriów, własne wzory i dokumenty źródłowe. Dane uczniów zostają na komputerze.",
+  "main": "src/main/main.js",
+  "author": "z0z6",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/z0z6/djin.git"
+  },
+  "scripts": {
+    "postinstall": "node scripts/copy-vendor.js",
+    "start": "electron .",
+    "test": "node test/run-all.js",
+    "intro:video": "node scripts/render-intro.js",
+    "dist:linux": "electron-builder --linux AppImage deb --publish never",
+    "dist:win": "electron-builder --win nsis --publish never",
+    "test:e2e": "node test/e2e-djin.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.10.0",
+    "jszip": "^3.10.2"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.0.0",
+    "@fontsource/cinzel-decorative": "^5.0.0",
+    "@fontsource-variable/cinzel": "^5.0.0",
+    "@tesseract.js-data/pol": "^1.0.0",
+    "docx": "^9.15.4",
+    "electron": "^45.3.4",
+    "electron-builder": "^26.0.0",
+    "pdfjs-dist": "^6.5.438",
+    "pdfmake": "^0.2.20",
+    "tesseract.js": "^7.0.0",
+    "@capacitor/core": "^8.6.2"
+  },
+  "build": {
+    "appId": "pl.z0z6.djin",
+    "productName": "Djin",
+    "artifactName": "Djin-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!**/*.map",
+      "!src/modules/*/renderer/platform-android.js",
+      "!src/modules/*/renderer/android-loader.js"
+    ],
+    "afterPack": "build/afterPack.js",
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "executableName": "djin",
+      "icon": "build/icon.png",
+      "category": "Office",
+      "synopsis": "Djin – dokumenty SOSW: IPET, WOPFU, oceny",
+      "maintainer": "z0z6 <z0z6@users.noreply.github.com>",
+      "syncDesktopName": true
+    },
+    "deb": {
+      "artifactName": "Djin-${version}-linux-${arch}.deb"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowElevation": false,
+      "artifactName": "Djin-${version}-instalator.${ext}",
+      "shortcutName": "Djin",
+      "uninstallDisplayName": "Djin",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    }
+  },
+  "desktopName": "djin.desktop"
+}

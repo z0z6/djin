@@ -1,0 +1,8 @@
+# Djin – wskazówki dla pracy nad repo
+
+- Powłoka (intro, kafelki): `src/shell/`; proces główny: `src/main/` (host modułów, mosty kafelków, synchronizacja kont AI).
+- Moduły `src/modules/ipet|kszof-b|kszof-wf` to KOPIE `src/` z repozytoriów z0z6/dokshelper, z0z6/kszof-pionB, z0z6/kszof-wf – nie zmieniaj ich kodu w Djinie bez potrzeby. Aktualizacja = skopiowanie `src/` z repo źródłowego (+ testy do `test/modules/<id>/` ze zmienioną ścieżką), potem `npm test` i `npm run test:e2e`.
+- Jeśli moduł zmieni nazwy funkcji interfejsu (go, createOpinion, showEditor, state, newAdd, loadState, loadSettings…), popraw `src/main/bridges.js`.
+- Moduł Wzory (`src/modules/wzory`) jest napisany dla Djina; wzory dokumentów: `renderer/lib/templates.js` (test sprawdza, że każde pole występuje w treści).
+- Prywatność: okna bez sieci (blokada żądań w sesjach), AI tylko przez proces główny i strażnika (`wzory/main/guard.js` + `ai:run` Asystenta IPET).
+- Przed pushem: `npm test` i `xvfb-run -a npm run test:e2e`. Komunikaty commitów po polsku.

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Moduł Wzory nie łączy się z internetem; OCR, PDF i DOCX działają lokalnie, a AI – tylko przez strażnika prywatności. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:;">
+  <title>Wzory – Djin</title>
+  <link rel="stylesheet" href="ipet/styles.css">
+  <link rel="stylesheet" href="wzory.css">
+</head>
+<body>
+  <div id="app" class="window">
+    <div class="layout">
+      <aside class="sidebar" id="sidebar"></aside>
+      <main class="content" id="content"></main>
+    </div>
+  </div>
+  <div id="sheet-root"></div>
+  <div id="toast-root"></div>
+  <input type="file" id="file-template" accept=".docx,.pdf,.jpg,.jpeg,.png" hidden>
+  <input type="file" id="file-source" accept=".docx,.pdf,.jpg,.jpeg,.png,.txt" multiple hidden>
+  <script src="ipet/lib/text.js"></script>
+  <script src="ipet/lib/privacy.js"></script>
+  <script src="ipet/lib/knowledge.js"></script>
+  <script src="ipet/lib/catalog.js"></script>
+  <script src="ipet/lib/prompts.js"></script>
+  <script src="lib/templates.js"></script>
+  <script src="lib/extract.js"></script>
+  <script src="vendor/tesseract/tesseract.min.js"></script>
+  <script src="vendor/docx/docx.iife.js"></script>
+  <script src="ipet/icons.js"></script>
+  <script src="ipet/ui.js"></script>
+  <script src="ipet/ocr.js"></script>
+  <script src="ipet/docx-export.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

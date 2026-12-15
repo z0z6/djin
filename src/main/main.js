@@ -1,0 +1,344 @@
+'use strict';
+// Djin – proces główny powłoki.
+// Okno Djina (BaseWindow) zawiera widok powłoki (intro z dżinem, kafelki zadań, pasek górny)
+// oraz widoki modułów: Asystent IPET (orzeczenia), KSzOF-B i KSzOF-WF (kwestionariusze), Wzory.
+const { app, BaseWindow, WebContentsView, ipcMain, protocol, session, nativeTheme, shell, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+const { ModuleHost, migrateLegacy } = require('./module-host');
+const { bridgeFor, EMBED_CSS } = require('./bridges');
+const { DjinStore } = require('./djin-store');
+
+const ROOT = path.join(__dirname, '..');
+const TOP = 52; // wysokość paska Djina nad modułem
+
+app.setName('Djin');
+app.commandLine.appendSwitch('lang', 'pl');
+if (process.platform === 'win32') app.setAppUserModelId('pl.z0z6.djin');
+if (process.env.DJIN_DATA_DIR) app.setPath('userData', process.env.DJIN_DATA_DIR);
+const portableDir = process.env.PORTABLE_EXECUTABLE_DIR;
+const dataRoot = portableDir ? path.join(portableDir, 'Djin - dane') : app.getPath('userData');
+
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+
+// djin:// – powłoka i moduł Wzory; app:// – Asystent IPET (moduły ES, WASM i fetch jak na stronie www)
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
+  { scheme: 'djin', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }
+]);
+
+// ─────────── moduły ───────────
+let resolveReady;
+const modulesReady = new Promise((r) => { resolveReady = r; });
+let win = null;
+let shellView = null;
+let active = null; // id aktywnego modułu albo null (powłoka)
+const startInfo = { migrated: [] };
+
+const SPEC = [
+  { id: 'ipet', title: 'Asystent IPET', legacy: ['Asystent IPET', 'asystent-ipet'] },
+  { id: 'kszof-b', title: 'KSzOF-B', legacy: ['KSzOF-B', 'kszof-pionb'] },
+  { id: 'kszof-wf', title: 'KSzOF-WF', legacy: ['KSzOF-WF', 'kszof-wf'] }
+];
+
+const modules = {};
+for (const s of SPEC) {
+  const h = new ModuleHost({ id: s.id, title: s.title, dir: path.join(ROOT, 'modules', s.id), dataRoot, getWindow: () => win });
+  const m = migrateLegacy(h, s.legacy);
+  if (m) startInfo.migrated.push({ module: s.title, ...m });
+  try { h.load(modulesReady); } catch (e) { h.loadError = e; console.error(`[djin] moduł ${s.id}:`, e); }
+  h.on('called', () => syncAi(h));
+  modules[s.id] = h;
+}
+
+// Moduł Wzory (MEN / ORE / kuratoria, własne wzory, dokumenty źródłowe) – napisany dla Djina
+const wzory = require('../modules/wzory/main');
+let wzoryView = null;
+
+let store = null;
+
+// ─────────── synchronizacja kont AI między modułami ───────────
+// Logowanie do ChatGPT / Gemini / Claude jest wspólne dla komputera (programy CLI), ustawienia – w każdym module.
+// Gdy użytkownik zmieni konto w jednym module, Djin przenosi tę zmianę do pozostałych.
+const ACC_KEYS = ['order', 'fallback', 'connected', 'consent', 'paths', 'model', 'codexModel', 'geminiModel', 'apiModel', 'claudePath'];
+const KSZOF_KEYS = ['plans', 'detected', 'paidModels', 'local'];
+const ACCOUNT_PROVIDERS = ['codex', 'gemini', 'claude-code', 'api'];
+const isKszof = (h) => h.id.startsWith('kszof');
+const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
+const aiSig = (h) => (h.store ? JSON.stringify(h.store.settings.ai) : '');
+let syncing = false;
+
+function hasKey(h) { try { return fs.existsSync(path.join(h.dataDir, 'klucz.bin')); } catch (_) { return false; } }
+
+function syncAi(from) {
+  if (syncing || !from.store) return;
+  const sig = aiSig(from);
+  if (from._aiSig === sig) return;
+  from._aiSig = sig;
+  const src = from.store.settings.ai;
+  const providerUsable = src.provider === 'api' ? hasKey(from) : !!(src.connected || {})[src.provider];
+  syncing = true;
+  try {
+    for (const h of Object.values(modules)) {
+      if (h === from || !h.store) continue;
+      const patch = {};
+      for (const k of ACC_KEYS) if (k in src) patch[k] = clone(src[k]);
+      if (isKszof(h) && isKszof(from)) for (const k of KSZOF_KEYS) if (k in src) patch[k] = clone(src[k]);
+      if (ACCOUNT_PROVIDERS.includes(src.provider) && providerUsable) patch.provider = src.provider;
+      else if (isKszof(h) && isKszof(from) && (src.provider === 'none' || src.provider === 'local')) patch.provider = src.provider;
+      h.store.updateSettings({ ai: patch });
+      h._aiSig = aiSig(h);
+      h.stale = true; // interfejs modułu odświeży ustawienia przy następnym otwarciu
+    }
+    // klucz API Claude – ten sam we wszystkich modułach
+    const keyFile = path.join(from.dataDir, 'klucz.bin');
+    for (const h of Object.values(modules)) {
+      if (h === from) continue;
+      const dst = path.join(h.dataDir, 'klucz.bin');
+      try {
+        if (fs.existsSync(keyFile)) { fs.mkdirSync(h.dataDir, { recursive: true }); fs.copyFileSync(keyFile, dst); } else if (fs.existsSync(dst)) fs.unlinkSync(dst);
+      } catch (_) { /* brak dostępu – moduł poprosi o klucz osobno */ }
+    }
+  } finally { syncing = false; }
+  sendShell('djin:ai', aiSummary());
+}
+
+// Krótki opis stanu AI dla powłoki (kafelki, pasek)
+function aiSummary() {
+  const h = modules['kszof-b'].store ? modules['kszof-b'] : modules.ipet;
+  if (!h.store) return { mode: 'none', label: 'Bez AI' };
+  const ai = h.store.settings.ai;
+  const names = { codex: 'ChatGPT', gemini: 'Google Gemini', 'claude-code': 'Claude', api: 'Klucz API Claude', local: 'Model lokalny', none: 'Bez AI' };
+  const connected = ai.provider === 'none' ? false : ai.provider === 'local' ? true : ai.provider === 'api' ? hasKey(h) : !!(ai.connected || {})[ai.provider];
+  return { mode: ai.provider, label: names[ai.provider] || ai.provider, connected };
+}
+
+// ─────────── okno ───────────
+function sendShell(ch, payload) { if (shellView && !shellView.webContents.isDestroyed()) shellView.webContents.send(ch, payload); }
+
+function lockSession(ses, allow) {
+  ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !allow.test(d.url) }));
+}
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.gz': 'application/gzip', '.webm': 'video/webm', '.mp4': 'video/mp4' };
+// djin://shell/… → src/shell, djin://wzory/… → src/modules/wzory/renderer, djin://ipet/… → interfejs Asystenta IPET (biblioteki, OCR)
+const HOSTS = { shell: path.join(ROOT, 'shell'), wzory: path.join(ROOT, 'modules', 'wzory', 'renderer'), ipet: path.join(ROOT, 'modules', 'ipet', 'renderer') };
+function serveDjin(ses) {
+  ses.protocol.handle('djin', async (req) => {
+    const u = new URL(req.url);
+    const base = HOSTS[u.hostname];
+    if (!base) return new Response('not found', { status: 404 });
+    let rel = decodeURIComponent(u.pathname).replace(/^\/+/, '') || 'index.html';
+    let root = base;
+    // Wzory korzystają z bibliotek Asystenta IPET: djin://wzory/ipet/… oraz vendor/ (OCR, PDF, DOCX)
+    if (u.hostname === 'wzory' && (rel.startsWith('ipet/') || rel.startsWith('vendor/'))) { root = HOSTS.ipet; rel = rel.replace(/^ipet\//, ''); }
+    const file = path.normalize(path.join(root, rel));
+    if (!file.startsWith(root)) return new Response('forbidden', { status: 403 });
+    try {
+      const buf = await fs.promises.readFile(file);
+      return new Response(buf, { headers: { 'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-cache' } });
+    } catch (_) { return new Response('not found', { status: 404 }); }
+  });
+}
+
+function iconPath() { return path.join(ROOT, 'shell', 'assets', 'icon.png'); }
+
+function createWindow() {
+  const isMac = process.platform === 'darwin';
+  win = new BaseWindow({
+    width: 1320, height: 880, minWidth: 1060, minHeight: 700,
+    show: false, frame: isMac, titleBarStyle: isMac ? 'hiddenInset' : undefined,
+    backgroundColor: '#0c0a22', icon: iconPath(), title: 'Djin'
+  });
+  win.setMenuBarVisibility && win.setMenuBarVisibility(false);
+
+  const djinSes = session.fromPartition('persist:djin');
+  serveDjin(djinSes);
+  lockSession(djinSes, /^(djin|data|blob|devtools):/i);
+  shellView = new WebContentsView({ webPreferences: { preload: path.join(ROOT, 'preload-shell.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, partition: 'persist:djin', spellcheck: false } });
+  shellView.setBackgroundColor('#0c0a22');
+  win.contentView.addChildView(shellView);
+  shellView.webContents.loadURL('djin://shell/index.html');
+  shellView.webContents.once('did-finish-load', () => { if (!process.env.DJIN_HIDDEN) win.show(); });
+  shellView.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  shellView.webContents.on('will-navigate', (e) => e.preventDefault());
+
+  // Wzory: osobna sesja bez dostępu do sieci (dokumenty z danymi uczniów)
+  const wzSes = session.fromPartition('persist:wzory');
+  serveDjin(wzSes);
+  lockSession(wzSes, /^(djin|data|blob|devtools):/i);
+  wzoryView = new WebContentsView({ webPreferences: { preload: path.join(ROOT, 'modules', 'wzory', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, partition: 'persist:wzory', spellcheck: true } });
+  wzoryView.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  wzoryView.webContents.on('will-navigate', (e) => e.preventDefault());
+  wzory.setup({
+    view: wzoryView, getWindow: () => win, dataDir: path.join(dataRoot, 'moduly', 'wzory', 'dane'),
+    invoke: (id, ch, ...args) => modules[id].invoke(ch, ...args),
+    studentsPool, openModule: (id, start) => { sendShell('djin:nav', { module: id, start }); return openModule(id, start); }
+  });
+
+  win.on('resize', layout);
+  win.on('maximize', () => sendShell('djin:window', { maximized: true }));
+  win.on('unmaximize', () => sendShell('djin:window', { maximized: false }));
+
+  // Zamknięcie: najpierw moduły zapisują oczekujące zmiany
+  let closing = false;
+  win.on('close', (e) => {
+    if (closing) return;
+    e.preventDefault();
+    closing = true;
+    Promise.all(Object.values(modules).map((h) => h.flush())).finally(() => { if (win && !win.isDestroyed()) win.destroy(); app.quit(); });
+  });
+  layout();
+}
+
+const moduleView = (id) => (id === 'wzory' ? wzoryView : modules[id] && modules[id].view);
+
+function layout() {
+  if (!win || win.isDestroyed()) return;
+  const b = win.getContentBounds();
+  shellView.setBounds({ x: 0, y: 0, width: b.width, height: b.height });
+  const v = active && moduleView(active);
+  if (v) v.setBounds({ x: 0, y: TOP, width: b.width, height: Math.max(0, b.height - TOP) });
+}
+
+const wzoryLoaded = { p: null };
+async function showModuleView(id) {
+  if (id === 'wzory') {
+    if (!wzoryLoaded.p) wzoryLoaded.p = wzoryView.webContents.loadURL('djin://wzory/index.html');
+    await wzoryLoaded.p;
+    return wzoryView;
+  }
+  const h = modules[id];
+  if (!h) throw new Error('Nieznany moduł: ' + id);
+  if (h.loadError) throw new Error(`Moduł ${h.title} nie uruchomił się: ${h.loadError.message}`);
+  const first = !h.loaded;
+  await h.ensureLoaded();
+  const wc = h.view.webContents;
+  if (first) await wc.insertCSS(EMBED_CSS);
+  else if (h.stale) await wc.executeJavaScript(bridgeFor(id, { action: 'refresh' })).catch(() => {});
+  h.stale = false;
+  return h.view;
+}
+
+// Otwiera moduł (opcjonalnie od konkretnego zadania – start: { action, ... })
+async function openModule(id, start) {
+  const view = await showModuleView(id);
+  for (const other of [...Object.keys(modules), 'wzory']) {
+    const v = moduleView(other);
+    if (v && other !== id) { try { win.contentView.removeChildView(v); } catch (_) { /* nie był dodany */ } }
+  }
+  win.contentView.addChildView(view);
+  active = id;
+  layout();
+  view.webContents.focus();
+  if (start && start.action) {
+    const js = id === 'wzory' ? `window.djinStart && window.djinStart(${JSON.stringify(start)})` : bridgeFor(id, start);
+    if (js) await view.webContents.executeJavaScript(js).catch((e) => console.error('[djin] start', id, e.message));
+  }
+  return true;
+}
+
+function goHome() {
+  if (active) { const v = moduleView(active); if (v) { try { win.contentView.removeChildView(v); } catch (_) { /* ignore */ } } }
+  active = null;
+  layout();
+  shellView.webContents.focus();
+  return true;
+}
+
+// Uczniowie ze wszystkich modułów – do wypełniania wzorów
+async function studentsPool() {
+  const out = [];
+  try {
+    const st = await modules.ipet.invoke('state:get');
+    for (const s of st.students || []) out.push({ source: 'Asystent IPET', key: 'ipet:' + s.id, personal: { ...s.personal }, codes: s.niepelnosprawnosci || [] });
+  } catch (_) { /* moduł nie gotowy */ }
+  for (const id of ['kszof-b', 'kszof-wf']) {
+    const h = modules[id];
+    if (!h.store) continue;
+    for (const op of h.store.data.opinions || []) {
+      const p = op.person || {};
+      if (!p.firstName && !p.lastName) continue;
+      out.push({
+        source: h.title, key: id + ':' + op.id,
+        personal: { imie: p.firstName, nazwisko: p.lastName, dataUrodzenia: p.birthDate, pesel: p.pesel, adres: p.address, klasa: (op.school || {}).className, szkola: ((h.store.settings.profile || {}).school) || '', nrOrzeczenia: (op.school || {}).orzeczenieNo, dataOrzeczenia: (op.school || {}).orzeczenieDate, poradnia: (op.school || {}).orzeczeniePpp, okres: (op.school || {}).orzeczenieOkres }
+      });
+    }
+  }
+  // ten sam uczeń w kilku modułach – jeden wpis (pierwszeństwo: Asystent IPET)
+  const seen = new Set();
+  return out.filter((s) => { const k = `${s.personal.imie || ''} ${s.personal.nazwisko || ''}`.trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+}
+
+// ─────────── IPC powłoki ───────────
+function handle(channel, fn) {
+  ipcMain.handle(channel, async (e, ...args) => {
+    if (shellView && e.sender !== shellView.webContents) return { ok: false, error: 'Niedozwolone wywołanie.' };
+    try { return { ok: true, data: await fn(...args) }; } catch (err) { return { ok: false, error: err.message || String(err) }; }
+  });
+}
+
+function registerIpc() {
+  handle('djin:info', () => ({ version: app.getVersion(), platform: process.platform, dataRoot, startInfo, ai: aiSummary(), modules: Object.values(modules).map((h) => ({ id: h.id, title: h.title, ok: !h.loadError })) }));
+  handle('djin:settings', () => store.data);
+  handle('djin:setSettings', (patch) => store.update(patch));
+  handle('djin:open', (id, start) => openModule(id, start));
+  handle('djin:home', () => goHome());
+  handle('djin:ai', () => aiSummary());
+  handle('djin:window', (action) => {
+    if (action === 'close') { win.close(); return false; }
+    if (action === 'minimize') { win.minimize(); return win.isMaximized(); }
+    if (action === 'maximize') { const t = !win.isMaximized(); if (t) win.maximize(); else win.unmaximize(); return t; }
+    return win.isMaximized();
+  });
+  handle('djin:openExternal', (u) => { if (/^https:\/\//.test(u)) shell.openExternal(u); return true; });
+  handle('djin:openData', () => shell.openPath(dataRoot));
+}
+
+// Tryb deweloperski: zrzuty (DJIN_SHOTS=katalog, DJIN_STEPS="nazwa@cel=<JS>=ms,…", cel: shell | ipet | kszof-b | kszof-wf | wzory)
+async function devScreenshots(dir) {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  fs.mkdirSync(dir, { recursive: true });
+  const steps = (process.env.DJIN_STEPS || 'start').split(',');
+  await wait(1200);
+  for (const step of steps) {
+    const [head, js, delay] = step.split('=');
+    const [name, target = 'shell'] = head.split('@');
+    const wc = target === 'shell' ? shellView.webContents : moduleView(target) && moduleView(target).webContents;
+    let result;
+    if (js && wc) result = await wc.executeJavaScript(decodeURIComponent(js)).catch((e) => console.error('[step]', name, e.message));
+    if (/\.(docx|txt|json)$/.test(name)) { if (result) fs.writeFileSync(path.join(dir, name), /\.docx$/.test(name) ? Buffer.from(result, 'base64') : String(typeof result === 'string' ? result : JSON.stringify(result, null, 2))); continue; }
+    await wait(Number(delay) || 900);
+    // zrzut całego okna: powłoka + aktywny moduł pod paskiem
+    const shot = await shellView.webContents.capturePage();
+    const v = active && moduleView(active);
+    if (v) {
+      const m = await v.webContents.capturePage();
+      fs.writeFileSync(path.join(dir, name + '.module.png'), m.toPNG());
+    }
+    fs.writeFileSync(path.join(dir, name + '.png'), shot.toPNG());
+  }
+  app.quit();
+}
+
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+
+app.whenReady().then(async () => {
+  store = new DjinStore(dataRoot);
+  nativeTheme.themeSource = 'system';
+  createWindow();
+  registerIpc();
+  resolveReady(); // moduły startują (whenReady w ich procesach głównych)
+  await new Promise((r) => setImmediate(r));
+  for (const h of Object.values(modules)) h._aiSig = aiSig(h);
+  if (process.env.DJIN_SHOTS) {
+    for (const v of [shellView, wzoryView, ...Object.values(modules).map((h) => h.view)]) {
+      if (v) v.webContents.on('console-message', (...a) => { const e = a[0]; console.log('[renderer]', e && e.message ? e.message : a.slice(1).join(' ')); });
+    }
+    shellView.webContents.once('did-finish-load', () => devScreenshots(process.env.DJIN_SHOTS));
+  }
+});
+
+app.on('window-all-closed', () => app.quit());
+module.exports = { openModule, goHome, modules, dialog };
