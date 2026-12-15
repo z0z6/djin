@@ -29,15 +29,15 @@ const steps = [
   ['t-wzory', 'shell', tile(6), 3000],
   ['wz-doc', 'wzory', "state.student = { key: 'x', personal: { imie: 'Ala', nazwisko: 'Testowa', klasa: 'II a' } }; openTemplate('kopia_potwierdzenie'); exportDocx(currentDoc(), 'test').then(() => true)", 1500]
 ];
-const env = { ...process.env, DJIN_DATA_DIR: data, DJIN_SHOTS: shots, DJIN_EXPORT_DIR: exp, DJIN_STEPS: steps.map(([n, t, js, ms]) => `${n}@${t}=${enc(js)}=${ms}`).join(',') };
-const r = spawnSync(electron, [path.join(__dirname, '..'), '--no-sandbox'], { env, encoding: 'utf8', timeout: 300000 });
-if (r.status !== 0 && !fs.existsSync(path.join(shots, 'b-op.json'))) { console.log(r.stdout, r.stderr); }
+const env = { ...process.env, DJIN_NO_CAPTURE: process.env.DJIN_E2E_SHOTS ? '' : '1', DJIN_DATA_DIR: data, DJIN_SHOTS: shots, DJIN_EXPORT_DIR: exp, DJIN_STEPS: steps.map(([n, t, js, ms]) => `${n}@${t}=${enc(js)}=${ms}`).join(',') };
+const r = spawnSync(electron, [path.join(__dirname, '..'), '--no-sandbox', '--disable-gpu'], { env, encoding: 'utf8', timeout: 300000 });
+if (r.status !== 0) console.log(`Electron: kod ${r.status}${r.error ? ' – ' + r.error.message : ''}\n${(r.stdout || '').slice(-3000)}\n${(r.stderr || '').split('\n').filter((l) => !/dbus|Fontconfig|gvt1/.test(l)).slice(-40).join('\n')}`);
 
 const read = (f) => { const t = fs.readFileSync(path.join(shots, f), 'utf8'); try { return JSON.parse(JSON.parse(t)); } catch (_) { return JSON.parse(t); } };
 let ok = 0;
 const check = (name, fn) => { try { fn(); ok++; console.log('  ✓ ' + name); } catch (e) { console.log('  ✗ ' + name + '\n    ' + e.message); process.exitCode = 1; } };
 check('powłoka startuje, wszystkie moduły działają', () => { const i = read('info.json'); assert(i.modules.length === 3 && i.modules.every((m) => m.ok), JSON.stringify(i.modules)); });
-check('zrzut ekranu kafelków', () => assert(fs.statSync(path.join(shots, 'home.png')).size > 20000));
+if (process.env.DJIN_E2E_SHOTS) check('zrzut ekranu kafelków', () => assert(fs.statSync(path.join(shots, 'home.png')).size > 20000));
 check('kafelek IPET → Asystent IPET, nowe orzeczenie', () => { const s = read('ipet.json'); assert.strictEqual(s.view, 'add'); assert.strictEqual(s.want, 'ipet'); });
 check('kafelek „Ocena roczna” → KSzOF-B, okno nowej oceny', () => assert(read('b-sheet.json').sheet));
 check('nowa ocena: ocena opisowa, okres roczna', () => { const s = read('b-op.json'); assert.strictEqual(s.view, 'editor'); assert.strictEqual(s.docType, 'ocena'); assert.strictEqual(s.period, 'roczna'); });

@@ -310,14 +310,18 @@ async function devScreenshots(dir) {
     if (js && wc) result = await wc.executeJavaScript(decodeURIComponent(js)).catch((e) => console.error('[step]', name, e.message));
     if (/\.(docx|txt|json)$/.test(name)) { if (result) fs.writeFileSync(path.join(dir, name), /\.docx$/.test(name) ? Buffer.from(result, 'base64') : String(typeof result === 'string' ? result : JSON.stringify(result, null, 2))); continue; }
     await wait(Number(delay) || 900);
-    // zrzut całego okna: powłoka + aktywny moduł pod paskiem
-    const shot = await shellView.webContents.capturePage();
+    // zrzut całego okna: powłoka + aktywny moduł pod paskiem.
+    // Bez GPU (np. CI) capturePage potrafi nigdy nie wrócić – limit czasu, a DJIN_NO_CAPTURE=1 wyłącza zrzuty.
+    if (process.env.DJIN_NO_CAPTURE) continue;
+    const grab = (wc) => Promise.race([wc.capturePage(), new Promise((r) => setTimeout(() => r(null), 5000))]);
+    const shot = await grab(shellView.webContents);
     const v = active && moduleView(active);
     if (v) {
-      const m = await v.webContents.capturePage();
-      fs.writeFileSync(path.join(dir, name + '.module.png'), m.toPNG());
+      const m = await grab(v.webContents);
+      if (m) fs.writeFileSync(path.join(dir, name + '.module.png'), m.toPNG());
     }
-    fs.writeFileSync(path.join(dir, name + '.png'), shot.toPNG());
+    if (shot) fs.writeFileSync(path.join(dir, name + '.png'), shot.toPNG());
+    else console.log('[djin] zrzut pominięty (capturePage nie odpowiedział):', name);
   }
   app.quit();
 }
