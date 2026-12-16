@@ -144,11 +144,11 @@ function renderHome(animate = true) {
   home.classList.toggle('animate', !!animate);
   const firstTime = S.settings && !S.settings.usedTiles;
   home.replaceChildren(
-    S.coverOk ? h('div', { class: 'home-photo' }) : h('div', { class: 'home-bg', html: Scene.backdrop() }),
+    h('div', { class: 'home-bg', html: Scene.backdrop() }),
     h('canvas', { id: 'home-stars', class: 'home-stars' }),
     h('div', { class: 'home-inner' },
-      h('div', { class: 'hero' },
-        miniGenie(),
+      h('div', { class: 'hero' + (S.coverOk ? ' banner' : '') },
+        S.coverOk ? null : miniGenie(),
         h('div', { class: 'hero-txt' },
           h('h1', null, 'Jakie masz życzenie?'),
           h('p', null, 'Wybierz, od czego zaczynasz – resztę Djin poprowadzi krok po kroku.'),

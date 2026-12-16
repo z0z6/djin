@@ -5,11 +5,13 @@
 Dodaje do nich bibliotekę wzorów (MEN, ORE, kuratoria), wypełnianie własnych wzorów i pisanie dokumentów na podstawie dokumentów źródłowych.
 Całość jest opakowana w baśniową oprawę: okładka z dżinem zapraszającym gestem i prosty ekran z kafelkami zadań.
 
+![Okładka – dżin zaprasza gestem](docs/zrzuty/1-okladka.png)
+
 
 
 ## Jak to działa dla użytkownika
 
-1. **Okładka** – statyczna, fotorealistyczna okładka: dżin o lekko fioletowej skórze wyłania się z lampy i zaprasza gestem. Obok logo Djin, jedno zdanie zaproszenia i przycisk **Wypowiedz życzenie** (działa też `Enter`). Okładkę można wyłączyć („Nie pokazuj okładki przy starcie” albo *Ustawienia Djina*). Plik: `src/shell/assets/okladka.jpg` (16:9). Bez niego Djin pokazuje złotą lampę.
+1. **Okładka** – statyczna, fotorealistyczna okładka: dżin o lekko fioletowej skórze wyłania się z lampy i zaprasza gestem. Obok logo Djin, jedno zdanie zaproszenia i przycisk **Wypowiedz życzenie** (działa też `Enter`). Okładkę można wyłączyć („Nie pokazuj okładki przy starcie” albo *Ustawienia Djina*). Ten sam dżin jest na banerze nad kafelkami, w pasku u góry i w ikonie aplikacji. Plik: `src/shell/assets/okladka.jpg` (16:9). Bez niego Djin pokazuje złotą lampę.
 2. **Kafelki** – jedno pytanie: *„Jakie masz życzenie?”* i trzy kolumny według tego, **od czego zaczynasz**:
 
 | Zaczynasz od… | Kafelki | Moduł |

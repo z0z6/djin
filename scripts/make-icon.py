@@ -8,10 +8,9 @@ ROOT = Path(__file__).resolve().parent.parent
 src = Image.open(ROOT / 'src/shell/assets/okladka.jpg').convert('RGB')
 W, H = src.size
 # kadr: turban i twarz dżina (lewa część okładki)
-side = int(H * 0.54)
-cx, cy = int(W * 0.30), int(H * 0.25)
-box = (max(0, cx - side // 2), max(0, cy - side // 3), 0, 0)
-box = (box[0], box[1], box[0] + side, box[1] + side)
+side = int(H * 0.46)
+cx = int(W * 0.28)
+box = (max(0, cx - side // 2), 0, max(0, cx - side // 2) + side, side)
 face = src.crop(box).resize((512, 512), Image.LANCZOS)
 mask = Image.new('L', (512, 512), 0)
 ImageDraw.Draw(mask).rounded_rectangle((16, 16, 496, 496), radius=108, fill=255)
