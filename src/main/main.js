@@ -2,7 +2,8 @@
 // Djin – proces główny powłoki.
 // Okno Djina (BaseWindow) zawiera widok powłoki (okładka z dżinem, kafelki zadań, pasek górny)
 // oraz widoki modułów: Asystent IPET (orzeczenia), KSzOF-B i KSzOF-WF (kwestionariusze), Wzory.
-const { app, BaseWindow, WebContentsView, ipcMain, protocol, session, nativeTheme, shell, dialog } = require('electron');
+const { app, BaseWindow, BrowserWindow, ipcMain, protocol, session, nativeTheme, shell, dialog } = require('electron');
+const compat = require('./compat');
 const path = require('path');
 const fs = require('fs');
 
@@ -125,7 +126,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 // djin://shell/… → src/shell, djin://wzory/… → src/modules/wzory/renderer, djin://ipet/… → interfejs Asystenta IPET (biblioteki, OCR)
 const HOSTS = { shell: path.join(ROOT, 'shell'), wzory: path.join(ROOT, 'modules', 'wzory', 'renderer'), ipet: path.join(ROOT, 'modules', 'ipet', 'renderer') };
 function serveDjin(ses) {
-  ses.protocol.handle('djin', async (req) => {
+  compat.handleProtocol(ses.protocol, 'djin', async (req) => {
     const u = new URL(req.url);
     const base = HOSTS[u.hostname];
     if (!base) return new Response('not found', { status: 404 });
@@ -146,19 +147,27 @@ function iconPath() { return path.join(ROOT, 'shell', 'assets', 'icon.png'); }
 
 function createWindow() {
   const isMac = process.platform === 'darwin';
-  win = new BaseWindow({
+  const winOpts = {
     width: 1320, height: 880, minWidth: 1060, minHeight: 700,
     show: false, frame: isMac, titleBarStyle: isMac ? 'hiddenInset' : undefined,
-    backgroundColor: '#0c0a22', icon: iconPath(), title: 'Djin'
-  });
-  win.setMenuBarVisibility && win.setMenuBarVisibility(false);
-
+    backgroundColor: '#f4f0ff', icon: iconPath(), title: 'Djin'
+  };
   const djinSes = session.fromPartition('persist:djin');
   serveDjin(djinSes);
   lockSession(djinSes, /^(djin|data|blob|devtools):/i);
-  shellView = new WebContentsView({ webPreferences: { preload: path.join(ROOT, 'preload-shell.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, partition: 'persist:djin', spellcheck: false } });
-  shellView.setBackgroundColor('#0c0a22');
-  win.contentView.addChildView(shellView);
+  const shellPrefs = { preload: path.join(ROOT, 'preload-shell.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, partition: 'persist:djin', spellcheck: false };
+  if (compat.legacy) {
+    // Electron 22 (Windows 7): powłoka to strona samego okna, moduły – BrowserView nad nią
+    win = new BrowserWindow({ ...winOpts, webPreferences: shellPrefs });
+    shellView = { webContents: win.webContents, setBounds() {}, setBackgroundColor() {} };
+  } else {
+    win = new BaseWindow(winOpts);
+    shellView = compat.createView(shellPrefs);
+    shellView.setBackgroundColor('#f4f0ff');
+    win.contentView.addChildView(shellView);
+  }
+  win.setMenuBarVisibility && win.setMenuBarVisibility(false);
+  shellView.webContents.on('did-fail-load', (_e, code, desc, url) => console.error('[djin] nie wczytano powłoki:', code, desc, url));
   shellView.webContents.loadURL('djin://shell/index.html');
   shellView.webContents.once('did-finish-load', () => { if (!process.env.DJIN_HIDDEN) win.show(); });
   shellView.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
@@ -168,7 +177,7 @@ function createWindow() {
   const wzSes = session.fromPartition('persist:wzory');
   serveDjin(wzSes);
   lockSession(wzSes, /^(djin|data|blob|devtools):/i);
-  wzoryView = new WebContentsView({ webPreferences: { preload: path.join(ROOT, 'modules', 'wzory', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, partition: 'persist:wzory', spellcheck: true } });
+  wzoryView = compat.createView({ preload: path.join(ROOT, 'modules', 'wzory', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, partition: 'persist:wzory', spellcheck: true });
   wzoryView.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   wzoryView.webContents.on('will-navigate', (e) => e.preventDefault());
   wzory.setup({
@@ -226,9 +235,9 @@ async function openModule(id, start) {
   const view = await showModuleView(id);
   for (const other of [...Object.keys(modules), 'wzory']) {
     const v = moduleView(other);
-    if (v && other !== id) { try { win.contentView.removeChildView(v); } catch (_) { /* nie był dodany */ } }
+    if (v && other !== id) compat.removeView(win, v);
   }
-  win.contentView.addChildView(view);
+  compat.addView(win, view);
   active = id;
   layout();
   view.webContents.focus();
@@ -240,7 +249,7 @@ async function openModule(id, start) {
 }
 
 function goHome() {
-  if (active) { const v = moduleView(active); if (v) { try { win.contentView.removeChildView(v); } catch (_) { /* ignore */ } } }
+  if (active) { const v = moduleView(active); if (v) compat.removeView(win, v); }
   active = null;
   layout();
   shellView.webContents.focus();

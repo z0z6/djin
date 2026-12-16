@@ -14,7 +14,7 @@ const S = {
 // Każdy kafelek otwiera moduł od razu w odpowiednim miejscu (start → src/main/bridges.js).
 const GROUPS = [
   {
-    id: 'scan', title: 'Ze skanu orzeczenia', icon: 'scroll', module: 'ipet',
+    id: 'scan', title: 'Ze skanu orzeczenia', icon: 'scroll', module: 'ipet', acc: ['#6d4fe0', '#9b7dff', 'rgba(109, 79, 224, .08)', 'rgba(109, 79, 224, .28)'],
     sub: 'Zdjęcie, skan albo PDF orzeczenia PPP. Djin odczyta dane ucznia na tym komputerze i przygotuje dokument.',
     tiles: [
       { id: 'ipet', title: 'IPET', icon: 'map', desc: 'Indywidualny program edukacyjno-terapeutyczny', start: { action: 'new-scan', doc: 'ipet' } },
@@ -23,7 +23,7 @@ const GROUPS = [
     ]
   },
   {
-    id: 'kszof', title: 'Z kwestionariusza KSzOF', icon: 'clipboard', pion: true,
+    id: 'kszof', title: 'Z kwestionariusza KSzOF', icon: 'clipboard', pion: true, acc: ['#0b8f83', '#22c3b0', 'rgba(11, 143, 131, .08)', 'rgba(11, 143, 131, .28)'],
     sub: 'Zaznaczasz obserwacje w skali 1–5, a Djin pisze opis funkcjonowania i składa dokument.',
     tiles: [
       { id: 'wopfu-k', title: 'Informacja do WOPFU', icon: 'compass', desc: 'Wkład nauczyciela do oceny zespołu i zalecenia do IPET', start: { action: 'new', docType: 'wopfu', period: 'okresowa (WOPFU)' } },
@@ -32,7 +32,7 @@ const GROUPS = [
     ]
   },
   {
-    id: 'wzory', title: 'Wzory i inne dokumenty', icon: 'books', module: 'wzory',
+    id: 'wzory', title: 'Wzory i inne dokumenty', icon: 'books', module: 'wzory', acc: ['#d9622b', '#f59e3d', 'rgba(217, 98, 43, .08)', 'rgba(217, 98, 43, .28)'],
     sub: 'Wzory na podstawie przepisów i materiałów MEN, ORE i kuratoriów – albo Twój własny wzór.',
     tiles: [
       { id: 'lib', title: 'Wzory urzędowe', icon: 'books', desc: 'Zawiadomienia, protokoły, informacje dla rodziców i poradni', start: { action: 'library' } },
@@ -49,11 +49,11 @@ const PIONS = [
 const pionDef = () => PIONS.find((p) => p.id === S.pion) || PIONS[0];
 
 const MORE = [
-  { id: 'students', icon: 'users', label: 'Moi uczniowie', hint: 'orzeczenia i dokumenty', run: () => openTask({ module: 'ipet', title: 'Moi uczniowie', group: 'Uczniowie', start: { action: 'students' } }) },
-  { id: 'oceny', icon: 'clipboard', label: 'Oceny z kwestionariusza', hint: () => pionDef().label, run: () => openTask({ module: pionDef().module, title: 'Oceny uczniów', group: 'KSzOF · ' + pionDef().label, start: { action: 'list' } }) },
-  { id: 'blank', icon: 'sheet', label: 'Pusty kwestionariusz', hint: 'do druku', run: () => openTask({ module: pionDef().module, title: 'Kwestionariusz do druku', group: 'KSzOF · ' + pionDef().label, start: { action: 'forms' } }) },
-  { id: 'ai', icon: 'key', label: 'Konto AI', hint: () => (S.ai ? aiShort() : ''), run: () => openTask({ module: 'kszof-b', title: 'Konto AI', group: 'Ustawienia', start: { action: 'settings-ai' } }) },
-  { id: 'settings', icon: 'gear', label: 'Ustawienia Djina', hint: 'okładka, dane', run: () => settingsSheet() }
+  { id: 'students', acc: '#6d4fe0', icon: 'users', label: 'Moi uczniowie', hint: 'orzeczenia i dokumenty', run: () => openTask({ module: 'ipet', title: 'Moi uczniowie', group: 'Uczniowie', start: { action: 'students' } }) },
+  { id: 'oceny', acc: '#0b8f83', icon: 'clipboard', label: 'Oceny z kwestionariusza', hint: () => pionDef().label, run: () => openTask({ module: pionDef().module, title: 'Oceny uczniów', group: 'KSzOF · ' + pionDef().label, start: { action: 'list' } }) },
+  { id: 'blank', acc: '#2f7be0', icon: 'sheet', label: 'Pusty kwestionariusz', hint: 'do druku', run: () => openTask({ module: pionDef().module, title: 'Kwestionariusz do druku', group: 'KSzOF · ' + pionDef().label, start: { action: 'forms' } }) },
+  { id: 'ai', acc: '#c2410c', icon: 'key', label: 'Konto AI', hint: () => (S.ai ? aiShort() : ''), run: () => openTask({ module: 'kszof-b', title: 'Konto AI', group: 'Ustawienia', start: { action: 'settings-ai' } }) },
+  { id: 'settings', acc: '#5b5675', icon: 'gear', label: 'Ustawienia Djina', hint: 'okładka, dane', run: () => settingsSheet() }
 ];
 
 // ─────────── narzędzia ───────────
@@ -63,7 +63,7 @@ function h(tag, attrs, ...kids) {
     if (v == null || v === false) continue;
     if (k === 'class') e.className = v;
     else if (k === 'html') e.innerHTML = v;
-    else if (k === 'style' && typeof v === 'object') Object.assign(e.style, v);
+    else if (k === 'style' && typeof v === 'object') { for (const [sk, sv] of Object.entries(v)) { if (sk.startsWith('--')) e.style.setProperty(sk, sv); else e.style[sk] = sv; } }
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
     else e.setAttribute(k, v === true ? '' : v);
   }
@@ -131,7 +131,8 @@ function groupEl(g, gi) {
     class: 'seg-btn' + (S.pion === p.id ? ' on' : ''), role: 'tab', title: p.long,
     onclick: async () => { S.pion = p.id; await djin.setSettings({ pion: p.id }); renderHome(false); }
   }, p.label))) : null;
-  return h('section', { class: 'group', style: { '--d': (gi * 110) + 'ms' } },
+  const [acc, acc2, tint, shadow] = g.acc;
+  return h('section', { class: 'group', style: { '--d': (gi * 110) + 'ms', '--acc': acc, '--acc2': acc2, '--tint': tint, '--shadow': shadow } },
     h('div', { class: 'group-ic', html: dIcon(g.icon, 26, 1.4) }),
     h('h2', null, g.title),
     h('p', { class: 'group-sub' }, g.sub),
@@ -150,14 +151,14 @@ function renderHome(animate = true) {
       h('div', { class: 'hero' + (S.coverOk ? ' banner' : '') },
         S.coverOk ? null : miniGenie(),
         h('div', { class: 'hero-txt' },
-          h('h1', null, 'Jakie masz życzenie?'),
+          h('h1', null, 'Jakie masz ', h('em', null, 'życzenie'), '?'),
           h('p', null, 'Wybierz, od czego zaczynasz – resztę Djin poprowadzi krok po kroku.'),
           h('ol', { class: 'steps' },
             h('li', null, h('span', null, '1'), 'Wybierz kafelek'),
             h('li', null, h('span', null, '2'), 'Dodaj orzeczenie, kwestionariusz lub wzór'),
             h('li', null, h('span', null, '3'), 'Pobierz gotowy dokument: Word, PDF, druk')))),
       h('div', { class: 'groups' }, GROUPS.map(groupEl)),
-      h('div', { class: 'more' }, MORE.map((m, i) => h('button', { class: 'more-btn', style: { '--d': (600 + i * 60) + 'ms' }, onclick: m.run },
+      h('div', { class: 'more' }, MORE.map((m, i) => h('button', { class: 'more-btn', style: { '--d': (600 + i * 60) + 'ms', '--acc': m.acc, '--tint': m.acc + '14', '--shadow': m.acc + '33' }, onclick: m.run },
         ic(m.icon, 18, 1.6), h('span', null, h('b', null, m.label), h('small', null, typeof m.hint === 'function' ? m.hint() : m.hint))))),
       firstTime ? h('div', { class: 'hint' }, ic('info', 15), 'Pierwszy raz? Masz orzeczenie ucznia – zacznij od kafelka „IPET”. Prowadzisz obserwację z kwestionariuszem – wybierz ocenę w środkowej kolumnie.') : null)
   );

@@ -26,6 +26,11 @@ jobs:
         run: node node_modules/electron/install.js
       - name: Test całej aplikacji w Electronie (kafelki → moduły, eksport, strażnik)
         run: xvfb-run -a -s "-screen 0 1400x900x24" npm run test:e2e
+      - name: Ten sam test na Electronie 22 (wersja dla Windows 7)
+        run: |
+          curl -sSL -o /tmp/e22.zip https://github.com/electron/electron/releases/download/v22.3.27/electron-v22.3.27-linux-x64.zip
+          mkdir -p /tmp/e22 && unzip -q /tmp/e22.zip -d /tmp/e22
+          DJIN_ELECTRON=/tmp/e22/electron xvfb-run -a -s "-screen 0 1400x900x24" npm run test:e2e
 
   linux:
     needs: test
@@ -58,19 +63,42 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Instalator .exe (NSIS, dla bieżącego użytkownika)
+      - name: Windows 10/11 – instalator (NSIS) i wersja przenośna (portable)
         run: npm run dist:win
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/upload-artifact@v4
         with:
           name: Djin-windows
-          path: dist/*-instalator.exe
+          path: |
+            dist/*-instalator.exe
+            dist/*-portable.exe
+          if-no-files-found: error
+
+  windows7:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Electron 22 – ostatnia wersja działająca na Windows 7/8/8.1 (x64)
+      - name: Windows 7/8/8.1 – wersja przenośna (portable)
+        run: npm run dist:win7
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Djin-windows7
+          path: dist-win7/*-win7-portable.exe
           if-no-files-found: error
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, windows]
+    needs: [linux, windows, windows7]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

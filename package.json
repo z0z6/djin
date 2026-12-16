@@ -17,8 +17,9 @@
     "test": "node test/run-all.js",
     "intro:video": "node scripts/render-intro.js",
     "dist:linux": "electron-builder --linux AppImage deb --publish never",
-    "dist:win": "electron-builder --win nsis --publish never",
-    "test:e2e": "node test/e2e-djin.js"
+    "dist:win": "electron-builder --win nsis portable --publish never",
+    "test:e2e": "node test/e2e-djin.js",
+    "dist:win7": "node scripts/build-win7.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",
@@ -70,7 +71,8 @@
     },
     "win": {
       "target": [
-        "nsis"
+        "nsis",
+        "portable"
       ],
       "icon": "build/icon.png"
     },
@@ -85,6 +87,9 @@
       "createStartMenuShortcut": true,
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true
+    },
+    "portable": {
+      "artifactName": "Djin-${version}-portable.${ext}"
     }
   },
   "desktopName": "djin.desktop"

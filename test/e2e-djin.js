@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const assert = require('assert');
 
-const electron = require('electron'); // ścieżka do binarki
+const electron = process.env.DJIN_ELECTRON || require('electron'); // ścieżka do binarki (DJIN_ELECTRON – np. Electron 22 dla wersji win7)
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'djin-e2e-'));
 const data = path.join(tmp, 'dane'), shots = path.join(tmp, 'zrzuty'), exp = path.join(tmp, 'eksport');
 fs.mkdirSync(data, { recursive: true });

@@ -15,7 +15,8 @@ const fs = require('fs');
 const { EventEmitter } = require('events');
 const electron = require('electron');
 
-const { app, dialog, session, WebContentsView, BrowserWindow } = electron;
+const { app, dialog, session, BrowserWindow } = electron;
+const compat = require('./compat');
 
 const hosts = []; // wszystkie moduły – do rozpoznania, kto wywołuje require('electron')
 
@@ -140,7 +141,8 @@ class ModuleHost extends EventEmitter {
     const fakeProtocol = new Proxy(electron.protocol, {
       get(t, k) {
         if (k === 'registerSchemesAsPrivileged') return () => {}; // schematy rejestruje Djin (przed startem aplikacji)
-        if (['handle', 'unhandle', 'isProtocolHandled'].includes(k)) return (...a) => sess().protocol[k](...a);
+        if (k === 'handle') return (scheme, fn) => compat.handleProtocol(sess().protocol, scheme, fn);
+        if (['unhandle', 'isProtocolHandled'].includes(k)) return (...a) => (typeof sess().protocol[k] === 'function' ? sess().protocol[k](...a) : false);
         const v = t[k];
         return typeof v === 'function' ? v.bind(t) : v;
       }
@@ -192,7 +194,7 @@ class ModuleHost extends EventEmitter {
   createProxy(opts) {
     const host = this;
     const prefs = { ...(opts.webPreferences || {}), partition: this.partition };
-    const view = new WebContentsView({ webPreferences: prefs });
+    const view = compat.createView(prefs);
     view.setBackgroundColor(opts.backgroundColor || '#00000000');
     this.view = view;
     const wc = view.webContents;
