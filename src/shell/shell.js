@@ -99,7 +99,7 @@ function renderTopbar() {
       inModule ? [h('span', { class: 'crumb dim' }, S.current.group), ic('chevron', 13), h('span', { class: 'crumb' }, S.current.title)]
         : h('span', { class: 'crumb dim' }, 'Wybierz zadanie')),
     h('div', { class: 'tb-spacer' }),
-    h('button', { class: 'tb-ai ' + aiClass, title: 'Konto AI', onclick: () => MORE.find((m) => m.id === 'ai').run() },
+    h('button', { class: 'tb-ai ' + aiClass, title: 'Centrum AI', onclick: () => MORE.find((m) => m.id === 'ai').run() },
       h('span', { class: 'dot' }), a.mode === 'none' ? 'Bez AI – wzorce Djina' : `Agent AI: ${aiShort()}`),
     h('div', { class: 'tb-win' },
       h('button', { class: 'wbtn', title: 'Minimalizuj', onclick: () => djin.windowControl('minimize'), html: dIcon('min', 14, 1.8) }),
@@ -298,11 +298,13 @@ async function init() {
   document.body.classList.add('platform-' + S.info.platform);
   djin.on('djin:window', (s) => { S.maximized = s.maximized; renderTopbar(); });
   djin.on('djin:nav', (n) => { S.current = { module: n.module, title: ({ ipet: 'Asystent IPET', 'kszof-b': 'KSzOF – pion B', 'kszof-wf': 'KSzOF – WF', wzory: 'Wzory' })[n.module] || n.module, group: 'Djin' }; S.view = 'module'; document.body.classList.add('in-module'); renderTopbar(); });
+  djin.on('djin:open-ai', () => window.showAiCenter());
   djin.on('djin:acc', (p) => { if (S.view === 'ai' && window.onAccEvent) window.onAccEvent(p); });
   djin.on('djin:ai', (a) => { S.ai = a; renderTopbar(); if (S.view === 'home') { const m = document.querySelector('.more'); if (m) renderHome(false); } });
   document.getElementById('topbar').addEventListener('dblclick', (e) => { if (!e.target.closest('button')) djin.windowControl('maximize').then((m) => { S.maximized = m; renderTopbar(); }); });
   renderTopbar();
-  if (S.settings.cover.show) await showCover();
+  if (location.hash === '#centrum-ai') { history.replaceState(null, '', location.pathname); renderHome(true); window.showAiCenter(); } // Android: „Centrum AI” z modułu
+  else if (S.settings.cover.show) await showCover();
   else renderHome(true);
   for (const m of (S.info.startInfo.migrated || [])) {
     if (m.error) toast(`Nie udało się przenieść danych z ${m.from}: ${m.error}`, 'error', 9000);

@@ -25,6 +25,13 @@ const steps = [
   ['b-create', 'kszof-b', "document.querySelector('#sheet-root .btn.primary').click(); true", 2000],
   ['b-op.json', 'kszof-b', 'JSON.stringify({ view: state.view, docType: state.op && state.op.docType, period: state.op && state.op.school.period })', 0],
   ['b-export.json', 'kszof-b', "(async () => { state.op.person.firstName = 'Ala'; state.op.person.lastName = 'Testowa'; await api.saveOpinion(state.op); const a = await api.exportOpinion(state.op.id, 'docx'); const b = await api.exportOpinion(state.op.id, 'pdf'); return JSON.stringify({ a: a && a.path, b: b && b.path }); })()", 0],
+  ['b-settings', 'kszof-b', "Promise.resolve(go('settings')).then(() => true)", 700],
+  ['b-tabs.json', 'kszof-b', "JSON.stringify({ tabs: [...document.querySelectorAll('.settings-tabs .segmented > button')].map((b) => b.textContent.trim()) })", 0],
+  ['b-pill', 'kszof-b', "state.settingsTab = 'ai'; go('settings'); true", 1500],
+  ['b-pill.json', 'shell', "JSON.stringify({ view: S.view, api: !!document.getElementById('ai-api'), local: !!document.getElementById('ai-local') })", 0],
+  ['b-local', 'shell', "window.openTask({ module: 'kszof-b', title: 'Model lokalny', group: 'Centrum AI', start: { action: 'settings-ai' } }); true", 2500],
+  ['b-local.json', 'kszof-b', "JSON.stringify({ panel: document.body.classList.contains('djin-ai-panel'), tabsHidden: getComputedStyle(document.querySelector('.settings-tabs')).display === 'none', ai: state.view === 'settings' && state.settingsTab === 'ai' })", 0],
+  ['i-tabs.json', 'ipet', "go('settings'); new Promise((r) => setTimeout(() => r(JSON.stringify({ tabs: [...document.querySelectorAll('.settings-tabs .segmented > button')].map((b) => b.textContent.trim()), banner: !!document.querySelector('.connect-banner') })), 600))", 0],
   ['ipet-guard.json', 'ipet', "api.aiRun({ task: 'test', system: 'x', prompt: 'PESEL ucznia 44051401359' }).then(() => JSON.stringify({ blocked: false }), (e) => JSON.stringify({ blocked: /Strażnik/.test(e.message), msg: e.message }))", 0],
   ['hub-claude.json', 'shell', "djin.aiCenter.use('claude-code').then(() => JSON.stringify({ ok: true }), (e) => JSON.stringify({ blocked: /Pro/.test(e.message) }))", 0],
   ['hub-use.json', 'shell', "djin.aiCenter.use('deepseek').then((s) => JSON.stringify(s))", 0],
@@ -47,6 +54,10 @@ check('kafelek IPET → Asystent IPET, nowe orzeczenie', () => { const s = read(
 check('kafelek „Ocena roczna” → KSzOF-B, okno nowej oceny', () => assert(read('b-sheet.json').sheet));
 check('nowa ocena: ocena opisowa, okres roczna', () => { const s = read('b-op.json'); assert.strictEqual(s.view, 'editor'); assert.strictEqual(s.docType, 'ocena'); assert.strictEqual(s.period, 'roczna'); });
 check('KSzOF-B w Djinie: eksport DOCX i PDF', () => { const e = read('b-export.json'); assert(e.a && fs.existsSync(e.a) && e.b && fs.existsSync(e.b), JSON.stringify(e)); });
+check('KSzOF-B: w ustawieniach modułu nie ma zakładki AI', () => { const t = read('b-tabs.json').tabs; assert(t.length >= 4 && !t.includes('AI'), JSON.stringify(t)); });
+check('KSzOF-B: „Ustawienia AI” w module otwierają Centrum AI', () => { const s = read('b-pill.json'); assert(s.view === 'ai' && s.api && s.local, JSON.stringify(s)); });
+check('Centrum AI → model lokalny: panel bez zakładek ustawień modułu', () => { const s = read('b-local.json'); assert(s.panel && s.tabsHidden && s.ai, JSON.stringify(s)); });
+check('Asystent IPET: w ustawieniach modułu nie ma zakładki AI', () => { const t = read('i-tabs.json').tabs; assert(t.length >= 3 && !t.includes('AI'), JSON.stringify(t)); });
 check('Asystent IPET w Djinie: strażnik prywatności blokuje PESEL', () => assert(read('ipet-guard.json').blocked));
 check('Centrum AI: Claude na planie darmowym nie jest włączany do zadań', () => assert(read('hub-claude.json').blocked));
 check('Centrum AI: wybrany DeepSeek obowiązuje we wszystkich modułach', () => { const s = read('hub-use.json'); assert.strictEqual(s.mode, 'deepseek'); });

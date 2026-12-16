@@ -85,7 +85,7 @@
       await guard(`${req.system}\n${req.prompt}`, student);
       const ipetSet = ((await readJson('asystent-ipet-dane.json')) || {}).settings || {};
       const key = await apiKey();
-      if (!key) throw new Error('Brak klucza API Claude. Wpisz go w Asystencie IPET: Ustawienia → AI.');
+      if (!key) throw new Error('Brak klucza API Claude. Wklej go w Centrum AI (kafelek na ekranie Djina).');
       const r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },

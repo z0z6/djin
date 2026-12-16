@@ -29,11 +29,12 @@ contextBridge.exposeInMainWorld('djin', {
     logout: (id) => call('djin:ai:logout', id),
     plan: (id, v) => call('djin:ai:plan', id, v),
     setKey: (k) => call('djin:ai:setKey', k),
+    setApiKey: (k) => call('djin:ai:setApiKey', k),
     test: (id) => call('djin:ai:test', id),
     use: (id) => call('djin:ai:use', id)
   },
   on: (channel, fn) => {
-    if (!['djin:window', 'djin:ai', 'djin:nav', 'djin:acc'].includes(channel)) return () => {};
+    if (!['djin:window', 'djin:ai', 'djin:nav', 'djin:acc', 'djin:open-ai'].includes(channel)) return () => {};
     const h = (_e, p) => fn(p);
     ipcRenderer.on(channel, h);
     return () => ipcRenderer.removeListener(channel, h);

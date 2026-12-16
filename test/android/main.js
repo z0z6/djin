@@ -50,6 +50,21 @@ app.whenReady().then(async () => {
     ok('powrót: kafelki bez okładki', await waitFor("document.querySelectorAll('.tile').length >= 6 && !document.querySelector('.cover')"));
 
     nav = loaded();
+    await js("djin.open('kszof-b')");
+    await nav;
+    await waitFor('!!window.__djinAiOnly && typeof state === "object" && Array.isArray(state.list)');
+    await js("Promise.resolve(go('settings')).then(() => true)");
+    const tabs = await js("[...document.querySelectorAll('.settings-tabs .segmented > button')].map((b) => b.textContent.trim())");
+    ok('KSzOF-B: w ustawieniach modułu nie ma zakładki AI', tabs.length >= 4 && !tabs.includes('AI'), JSON.stringify(tabs));
+    nav = loaded();
+    await js("state.settingsTab = 'ai'; go('settings'); true");
+    await nav;
+    ok('„Ustawienia AI” w module → Centrum AI w powłoce', await waitFor("S.view === 'ai' && !!document.getElementById('ai-api') && document.querySelectorAll('.ai-card').length === 2"));
+    const use = await js("djin.aiCenter.setApiKey('sk-ant-test').then(() => djin.aiCenter.use('api')).then((s) => ({ s, b: JSON.parse(localStorage.getItem('fs:DATA:kszof-b-dane.json')).settings.ai.provider, wf: JSON.parse(localStorage.getItem('fs:DATA:kszof-wf-dane.json')).settings.ai.provider }))");
+    ok('Centrum AI na telefonie: klucz API Claude dla wszystkich modułów', use.s.mode === 'api' && use.b === 'api' && use.wf === 'api', JSON.stringify(use));
+    await shot('6-centrum-ai');
+
+    nav = loaded();
     await js("djin.open('ipet', { action: 'new-scan', doc: 'ipet' })");
     await nav;
     ok('IPET: nowe orzeczenie (OCR na telefonie)', await waitFor("typeof state === 'object' && state.view === 'add'"));

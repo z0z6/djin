@@ -9,7 +9,7 @@ const fs = require('fs');
 
 const { ModuleHost, migrateLegacy, setHub } = require('./module-host');
 const { AiHub, HUB_IDS } = require('./ai-hub');
-const { bridgeFor, EMBED_CSS } = require('./bridges');
+const { bridgeFor, aiOnly, EMBED_CSS } = require('./bridges');
 const { DjinStore } = require('./djin-store');
 
 const ROOT = path.join(__dirname, '..');
@@ -94,17 +94,21 @@ function syncAi(from) {
       h._aiSig = aiSig(h);
       h.stale = true; // interfejs modułu odświeży ustawienia przy następnym otwarciu
     }
-    // klucz API Claude – ten sam we wszystkich modułach
-    const keyFile = path.join(from.dataDir, 'klucz.bin');
-    for (const h of Object.values(modules)) {
-      if (h === from) continue;
-      const dst = path.join(h.dataDir, 'klucz.bin');
-      try {
-        if (fs.existsSync(keyFile)) { fs.mkdirSync(h.dataDir, { recursive: true }); fs.copyFileSync(keyFile, dst); } else if (fs.existsSync(dst)) fs.unlinkSync(dst);
-      } catch (_) { /* brak dostępu – moduł poprosi o klucz osobno */ }
-    }
+    copyApiKey(from);
   } finally { syncing = false; }
   sendShell('djin:ai', aiSummary());
+}
+
+// klucz API Claude – ten sam we wszystkich modułach
+function copyApiKey(from) {
+  const keyFile = path.join(from.dataDir, 'klucz.bin');
+  for (const h of Object.values(modules)) {
+    if (h === from) continue;
+    const dst = path.join(h.dataDir, 'klucz.bin');
+    try {
+      if (fs.existsSync(keyFile)) { fs.mkdirSync(h.dataDir, { recursive: true }); fs.copyFileSync(keyFile, dst); } else if (fs.existsSync(dst)) fs.unlinkSync(dst);
+    } catch (_) { /* brak dostępu – moduł poprosi o klucz osobno */ }
+  }
 }
 
 // Krótki opis stanu AI dla powłoki (kafelki, pasek)
@@ -228,8 +232,14 @@ async function showModuleView(id) {
   const first = !h.loaded;
   await h.ensureLoaded();
   const wc = h.view.webContents;
-  if (first) await wc.insertCSS(EMBED_CSS);
-  else if (h.stale) await wc.executeJavaScript(bridgeFor(id, { action: 'refresh' })).catch(() => {});
+  if (first) {
+    await wc.insertCSS(EMBED_CSS);
+    // wybór modelu tylko w Centrum AI: moduł zgłasza „otwórz Centrum AI” komunikatem w konsoli
+    wc.on('console-message', (e, _level, message) => {
+      if (String((e && e.message) || message || '') === '[djin:centrum-ai]') { goHome(); sendShell('djin:open-ai', { from: id }); }
+    });
+    await wc.executeJavaScript(aiOnly(id)).catch((e) => console.error('[djin] ai-only', id, e.message));
+  } else if (h.stale) await wc.executeJavaScript(bridgeFor(id, { action: 'refresh' })).catch(() => {});
   h.stale = false;
   return h.view;
 }
@@ -320,6 +330,7 @@ function registerIpc() {
       return { ...st, tier: id === 'claude-code' ? hub.claudeTier() : st.tier, manual: (kb().store.settings.ai.plans || {})[id] || 'auto' };
     }
     if (id === 'local') { const ai = kb().store.settings.ai; return { id, model: (ai.local || {}).model || (ai.local || {}).lmsModel || '' }; }
+    if (id === 'api') return { id, hasKey: hasKey(kb()), model: kb().store.settings.ai.apiModel || '' };
     return { id };
   });
   handle('djin:ai:current', () => ({ provider: kb().store.settings.ai.provider, consent: (store.data.ai || {}).consent || {}, summary: aiSummary() }));
@@ -340,6 +351,12 @@ function registerIpc() {
     return true;
   });
   handle('djin:ai:setKey', async (key) => { hub.setKey(key); const det = key ? await hub.detectOpenRouter() : null; sendShell('djin:ai', aiSummary()); return det; });
+  handle('djin:ai:setApiKey', async (key) => {
+    const ok = await kb().invoke('apikey:set', String(key || '').trim());
+    copyApiKey(kb());
+    sendShell('djin:ai', aiSummary());
+    return ok;
+  });
   handle('djin:ai:test', (id) => (HUB_IDS.includes(id) ? hub.provider(id).test() : kb().invoke('ai:test', id)));
   handle('djin:ai:use', async (id) => {
     if (id === 'claude-code' && hub.claudeTier() !== 'paid') throw new Error('Claude Code działa tylko w planach Pro, Max lub Ultra. Djin włączy Claude, gdy wykryje płatny plan – albo zaznacz plan płatny ręcznie, jeśli go masz.');

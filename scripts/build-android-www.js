@@ -6,7 +6,7 @@
 // Do każdej strony modułu dochodzi przycisk powrotu do kafelków i „most” startujący zadanie z kafelka.
 const fs = require('fs');
 const path = require('path');
-const { bridgeFor } = require('../src/main/bridges');
+const { bridgeFor, aiOnly } = require('../src/main/bridges');
 
 const root = path.join(__dirname, '..');
 const www = path.join(root, 'www');
@@ -53,9 +53,11 @@ for (const id of ['ipet', 'kszof-b', 'kszof-wf']) {
   // bez eval (CSP modułów): szablon mostu staje się zwykłą funkcją w pliku
   if (!tpl.includes('"__DJIN_START__"')) throw new Error('Most ' + id + ': brak miejsca na parametr startu');
   fs.writeFileSync(path.join(dir, 'djin-bridge.js'), `// Wygenerowane z src/main/bridges.js (scripts/build-android-www.js)\nwindow.__djinBridgeRun = function (__djinStart) {\n  return ${tpl.replace('"__DJIN_START__"', '__djinStart')};\n};\n`);
+  // wybór modelu AI tylko w Centrum AI (bez zakładki „AI” w ustawieniach modułu)
+  fs.writeFileSync(path.join(dir, 'djin-ai-only.js'), `// Wygenerowane z src/main/bridges.js (aiOnly)\n${aiOnly(id)};\n`);
   fs.copyFileSync(src('android', 'djin-module.js'), path.join(dir, 'djin-module.js'));
   const f = path.join(dir, 'index.html');
-  fs.writeFileSync(f, inject(fs.readFileSync(f, 'utf8'), '</body>', ['<script src="djin-bridge.js"></script>', '<script src="djin-module.js"></script>']));
+  fs.writeFileSync(f, inject(fs.readFileSync(f, 'utf8'), '</body>', ['<script src="djin-bridge.js"></script>', '<script src="djin-ai-only.js"></script>', '<script src="djin-module.js"></script>']));
 }
 
 // ── Wzory (w katalogu IPET: ścieżki „ipet/…” i „vendor/…” z Electrona wskazują tu na pliki IPET)

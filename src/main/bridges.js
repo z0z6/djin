@@ -34,8 +34,13 @@ function kszof(start) {
         await go('forms');
         return true;
       case 'settings-ai':
+        // tylko z Centrum AI: konfiguracja modelu lokalnego (LM Studio / Ollama / GGUF) bez pozostałych zakładek
+        window.__djinAiPanel = true;
+        document.body.classList.add('djin-ai-panel');
         state.settingsTab = 'ai';
+        state.aiView = 'local';
         await go('settings');
+        if (typeof refreshLocal === 'function' && !(state.local && state.local.status)) refreshLocal();
         return true;
       case 'new': {
         if (state.view !== 'opinions') await go('opinions');
@@ -92,8 +97,7 @@ function ipet(start) {
         go('students');
         return true;
       case 'settings-ai':
-        state.settingsTab = 'ai';
-        go('settings');
+        if (window.__djinOpenAiCenter) window.__djinOpenAiCenter();
         return true;
       default:
         return false;
@@ -107,4 +111,44 @@ function bridgeFor(id, start) {
   return '';
 }
 
-module.exports = { bridgeFor, EMBED_CSS };
+// Wybór modelu AI tylko w Centrum AI Djina: moduły nie pokazują własnej zakładki „AI” w ustawieniach,
+// a przyciski „Połącz konto AI”, „Ustawienia AI”, pigułka agenta itp. otwierają Centrum AI.
+// Działa przez opakowanie funkcji go() modułu – kod modułów zostaje bez zmian (te same skrypty na Androidzie).
+function aiOnly(id) {
+  const first = id === 'ipet' ? 'school' : 'general';
+  return `(async () => {
+    ${WAIT}
+    if (window.__djinAiOnly) return true;
+    window.__djinAiOnly = true;
+    const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+    window.__djinOpenAiCenter = () => { if (native) location.href = '../../index.html#centrum-ai'; else console.log('[djin:centrum-ai]'); };
+    const css = document.createElement('style');
+    css.textContent = 'body.djin-ai-panel .settings-tabs, body.djin-ai-panel .group:has(> .mode-cards) { display: none !important; }';
+    document.head.appendChild(css);
+    const NOTE = [[/Ustawieniach → AI( → Lokalny model)?/g, 'Centrum AI Djina'], [/Ustawienia → AI( → Lokalny model)?/g, 'Centrum AI Djina'], [/Przejdź do ustawień/g, 'Otwórz Centrum AI']];
+    const fixText = (n) => { let t = n.nodeValue; for (const [re, to] of NOTE) t = t.replace(re, to); if (t !== n.nodeValue) n.nodeValue = t; };
+    const fix = (root) => {
+      document.querySelectorAll('.settings-tabs .segmented > button').forEach((b) => { if (b.textContent.trim() === 'AI') b.remove(); });
+      const w = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) if (/→ AI|Przejdź do ustawień/.test(n.nodeValue)) fixText(n);
+    };
+    new MutationObserver((list) => { for (const m of list) { if (m.type === 'characterData') fixText(m.target); else for (const n of m.addedNodes) { if (n.nodeType === 3) fixText(n); else if (n.nodeType === 1) fix(n); } } })
+      .observe(document.body, { childList: true, subtree: true, characterData: true });
+    await __wait(() => typeof go === 'function' && typeof state === 'object' && state);
+    const orig = go;
+    go = function (view, ...rest) {
+      if (view === 'settings' && state.settingsTab === 'ai' && !window.__djinAiPanel) {
+        state.settingsTab = '${first}';
+        window.__djinOpenAiCenter();
+        return undefined;
+      }
+      if (view !== 'settings' && window.__djinAiPanel) { window.__djinAiPanel = false; document.body.classList.remove('djin-ai-panel'); }
+      return orig.call(this, view, ...rest);
+    };
+    if (state.view === 'settings' && state.settingsTab === 'ai' && !window.__djinAiPanel) { state.settingsTab = '${first}'; render(); }
+    fix(document.body);
+    return true;
+  })()`;
+}
+
+module.exports = { bridgeFor, aiOnly, EMBED_CSS };

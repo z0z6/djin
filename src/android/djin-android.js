@@ -15,12 +15,30 @@
   const cap = window.Capacitor;
   const PREF = cap && cap.registerPlugin ? cap.registerPlugin('Preferences') : null;
 
-  async function aiSummary() {
-    let key = '';
-    try { key = PREF ? (await PREF.get({ key: 'anthropic_api_key' })).value || '' : ''; } catch (_) { /* brak wtyczki */ }
-    return key ? { mode: 'api', label: 'Claude (klucz API)', connected: true } : { mode: 'none', label: 'Bez AI', connected: false };
+  const FS = cap && cap.registerPlugin ? cap.registerPlugin('Filesystem') : null;
+  const KSZOF_FILES = ['kszof-b-dane.json', 'kszof-wf-dane.json'];
+  const readJson = async (path) => { try { return JSON.parse((await FS.readFile({ path, directory: 'DATA', encoding: 'utf8' })).data); } catch (_) { return null; } };
+  async function getKey() { try { return PREF ? (await PREF.get({ key: 'anthropic_api_key' })).value || '' : ''; } catch (_) { return ''; } }
+  // wybór z Centrum AI: KSzOF zapisuje go w swoich plikach (settings.ai.provider), Asystent IPET używa klucza, gdy jest
+  async function provider() {
+    const d = FS ? await readJson(KSZOF_FILES[0]) : null;
+    const p = d && d.settings && d.settings.ai && d.settings.ai.provider;
+    return p === 'api' ? 'api' : p ? 'none' : (await getKey()) ? 'api' : 'none';
   }
-  const unsupported = async () => { throw new Error('Na Androidzie konta AI łączy się w module: Ustawienia → AI → klucz API Claude.'); };
+  async function setProvider(mode) {
+    for (const f of KSZOF_FILES) {
+      const d = (await readJson(f)) || {};
+      d.settings = d.settings || {};
+      d.settings.ai = { ...(d.settings.ai || {}), provider: mode };
+      await FS.writeFile({ path: f, directory: 'DATA', encoding: 'utf8', data: JSON.stringify(d), recursive: true });
+    }
+  }
+  async function aiSummary() {
+    const key = await getKey();
+    const mode = await provider();
+    return mode === 'api' ? { mode: 'api', label: 'Klucz API Claude', connected: !!key } : { mode: 'none', label: 'Bez AI', connected: false };
+  }
+  const unsupported = async () => { throw new Error('Na telefonie AI działa przez klucz API Claude. Konta połączysz w Djinie na komputerze.'); };
   const PAGES = { ipet: 'modules/ipet/index.html', 'kszof-b': 'modules/kszof-b/index.html', 'kszof-wf': 'modules/kszof-wf/index.html', wzory: 'modules/ipet/wzory.html' };
 
   window.djin = {
@@ -40,12 +58,19 @@
     openData: async () => true,
     on: () => () => {},
     // Centrum AI: programy z kontami (Codex, Antigravity, Claude Code, Grok Build) działają tylko na komputerze.
-    // Na telefonie moduły używają klucza API Claude wpisanego w ich ustawieniach.
+    // Na telefonie wszystkie moduły używają klucza API Claude wklejonego tutaj (Preferences: anthropic_api_key).
     aiCenter: {
-      current: async () => ({ provider: (await aiSummary()).mode, consent: {} }),
-      status: async (id) => ({ id, error: id === 'local' ? 'Na telefonie niedostępne' : 'Na telefonie niedostępne – w Asystencie IPET i KSzOF użyj klucza API (Ustawienia → AI)' }),
+      current: async () => ({ provider: await provider(), consent: {} }),
+      status: async (id) => (id === 'api' ? { id, hasKey: !!(await getKey()) } : { id, error: 'Na telefonie niedostępne – połącz w Djinie na komputerze' }),
       consent: async () => true, install: unsupported, login: unsupported, code: unsupported, cancel: async () => true, logout: unsupported,
-      plan: async () => true, setKey: unsupported, test: unsupported, use: async (id) => { if (id !== 'none') return unsupported(); return true; }
+      plan: async () => true, setKey: unsupported, test: unsupported,
+      setApiKey: async (k) => { const v = String(k || '').trim(); if (v) await PREF.set({ key: 'anthropic_api_key', value: v }); else await PREF.remove({ key: 'anthropic_api_key' }); return !!v; },
+      use: async (id) => {
+        if (id !== 'api' && id !== 'none') return unsupported();
+        if (id === 'api' && !(await getKey())) throw new Error('Najpierw wklej klucz API Claude.');
+        await setProvider(id);
+        return aiSummary();
+      }
     }
   };
 })();

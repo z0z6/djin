@@ -10,11 +10,15 @@ const AI_CARDS = [
   { id: 'grok', name: 'Grok', vendor: 'xAI', color: '#16161d', mark: 'X', kind: 'grok', how: 'Darmowe konto X / Grok · program Grok Build', paidHint: 'Plus, Premium, SuperGrok' },
   { id: 'deepseek', name: 'DeepSeek', vendor: 'DeepSeek', color: '#4d6bfe', mark: 'D', kind: 'openrouter', how: 'Darmowy klucz OpenRouter · modele bezpłatne', paidHint: 'kredyty OpenRouter' },
   { id: 'qwen', name: 'Qwen', vendor: 'Alibaba', color: '#6a4cf2', mark: 'Q', kind: 'openrouter', how: 'Darmowy klucz OpenRouter · modele bezpłatne', paidHint: 'kredyty OpenRouter' },
+  { id: 'api', name: 'Claude – klucz API', vendor: 'Anthropic', color: '#b4532f', mark: 'K', kind: 'apikey', how: 'Klucz z console.anthropic.com · płatne za zużycie, używany tylko, gdy go wybierzesz' },
   { id: 'local', name: 'Model lokalny', vendor: 'Ollama / LM Studio', color: '#5b5675', mark: 'L', kind: 'local', how: 'Na tym komputerze – bez limitów, tekst nie wychodzi z komputera' },
   { id: 'none', name: 'Bez AI', vendor: 'Djin', color: '#9a93b8', mark: '–', kind: 'none', how: 'Tylko wzorce, kwestionariusz i bank opisów' }
 ];
 
 const AI = { current: null, consent: {}, st: {}, busy: {}, login: {}, log: {} };
+// Na telefonie (Android) działa tylko klucz API Claude – programy kont i model lokalny są na komputerze
+const isPhone = () => !!(S.info && S.info.platform === 'android');
+const cards = () => (isPhone() ? AI_CARDS.filter((c) => c.id === 'api' || c.id === 'none') : AI_CARDS);
 
 async function showAiCenter() {
   S.view = 'ai';
@@ -26,7 +30,7 @@ async function showAiCenter() {
   AI.current = cur.provider;
   AI.consent = cur.consent || {};
   renderAiCenter();
-  for (const c of AI_CARDS) refreshCard(c.id);
+  for (const c of cards()) refreshCard(c.id);
 }
 
 async function refreshCard(id) {
@@ -44,6 +48,7 @@ function stateOf(c) {
   if (!st) return { ok: false, text: 'Sprawdzam…', busy: true };
   if (st.error) return { ok: false, text: st.error };
   const plan = (t, name) => (t === 'paid' ? `plan płatny${name ? ' (' + name + ')' : ''}` : 'plan darmowy');
+  if (c.kind === 'apikey') return st.hasKey ? { ok: true, text: 'Klucz zapisany' + (st.model ? ` · ${st.model}` : '') } : { ok: false, text: 'Brak klucza API' };
   if (c.kind === 'local') return st.model ? { ok: true, text: `Model: ${st.model}` } : { ok: false, text: 'Nie wybrano modelu' };
   if (c.kind === 'openrouter') {
     if (!st.hasKey) return { ok: false, text: 'Brak klucza OpenRouter' };
@@ -63,10 +68,12 @@ function renderAiCenter() {
     h('div', { class: 'ai-head' },
       h('div', null,
         h('h1', null, 'Centrum AI'),
-        h('p', null, 'Wybierz model, który ma wykonywać zadania we wszystkich modułach Djina. Każde konto startuje w planie darmowym – gdy Djin wykryje abonament lub kredyty, sam zacznie używać mocniejszych modeli. Gdy skończy się limit, zadanie przejmie kolejne połączone konto.')),
+        h('p', null, isPhone()
+          ? 'Tu wybierasz AI dla wszystkich modułów Djina. Na telefonie agent AI korzysta z klucza API Claude. Konta ChatGPT, Gemini, Claude, Grok, DeepSeek, Qwen i model lokalny połączysz w Djinie na komputerze.'
+          : 'Tu – i tylko tu – wybierasz model, który wykonuje zadania we wszystkich modułach Djina (IPET, KSzOF, Wzory). Każde konto startuje w planie darmowym – gdy Djin wykryje abonament lub kredyty, sam zacznie używać mocniejszych modeli. Gdy skończy się limit, zadanie przejmie kolejne połączone konto.')),
       h('div', { class: 'ai-privacy' }, ic('shield', 18), h('span', null, 'Do AI trafia tylko tekst bez danych osobowych – sprawdza go strażnik prywatności.'))),
-    h('div', { class: 'ai-grid' }, AI_CARDS.map((c) => h('div', { class: 'ai-card', id: 'ai-' + c.id, style: { '--acc': c.color } })))));
-  for (const c of AI_CARDS) redrawCard(c.id);
+    h('div', { class: 'ai-grid' }, cards().map((c) => h('div', { class: 'ai-card', id: 'ai-' + c.id, style: { '--acc': c.color } })))));
+  for (const c of cards()) redrawCard(c.id);
 }
 
 function redrawCard(id) {
@@ -85,6 +92,7 @@ function redrawCard(id) {
     else if (st.loggedIn) actions.push(btn('Sprawdź', () => test(c)), btn('Odłącz', () => logout(c), 'ghost'));
   }
   if (c.kind === 'local') actions.push(btn('Skonfiguruj model', () => openLocal()));
+  if (c.kind === 'apikey') actions.push(st.hasKey && !isPhone() ? btn('Sprawdź', () => test(c)) : null, btn(st.hasKey ? 'Zmień klucz' : 'Wklej klucz', () => apiKeySheet(c), st.hasKey ? 'ghost' : 'primary'));
   if (c.kind === 'openrouter') actions.push(st.hasKey ? btn('Sprawdź', () => test(c)) : null, btn(st.hasKey ? 'Zmień klucz' : 'Wklej darmowy klucz', () => keySheet(c), st.hasKey ? 'ghost' : 'primary'));
   const usable = c.kind === 'none' || (s.ok && !s.warn);
   const planSel = ['account', 'grok', 'openrouter'].includes(c.kind) && (st.loggedIn || st.hasKey)
@@ -178,7 +186,7 @@ async function use(c) {
     AI.current = c.id;
     S.ai = sum;
     renderTopbar();
-    for (const x of AI_CARDS) redrawCard(x.id);
+    for (const x of cards()) redrawCard(x.id);
     toast(`Zadania we wszystkich modułach wykonuje teraz: ${c.name}.`);
   } catch (e) { toast(e.message, 'error', 9000); }
 }
@@ -201,8 +209,26 @@ function keySheet(c) {
   setTimeout(() => inp.focus(), 50);
 }
 
+function apiKeySheet(c) {
+  const inp = h('input', { class: 'inp wide', type: 'password', placeholder: 'sk-ant-…' });
+  sheet('Klucz API Claude', h('div', null,
+    h('p', { class: 'note' }, 'Klucz z console.anthropic.com. Zapytania są płatne za zużycie, dlatego Djin użyje klucza dopiero, gdy wybierzesz „Używaj do zadań”. Klucz jest zapisany w zaszyfrowanej postaci na tym urządzeniu i obsługuje wszystkie moduły. Puste pole usuwa klucz.'),
+    h('p', null, h('button', { class: 'btn', onclick: () => djin.openExternal('https://console.anthropic.com/settings/keys') }, 'Otwórz console.anthropic.com')),
+    inp), [{ label: 'Anuluj' }, { label: 'Zapisz', primary: true, run: async () => {
+    const v = inp.value.trim();
+    if (v && !/^sk-ant-/.test(v)) { toast('Klucz API Claude zaczyna się od „sk-ant-”.', 'error'); return; }
+    try {
+      await djin.aiCenter.setApiKey(v);
+      toast(v ? 'Klucz zapisany' : 'Klucz usunięty');
+      if (!v && AI.current === 'api') await use(AI_CARDS.find((x) => x.id === 'none'));
+    } catch (e) { toast(e.message, 'error', 8000); }
+    refreshCard(c.id);
+  } }]);
+  setTimeout(() => inp.focus(), 50);
+}
+
 function openLocal() {
-  // pełna konfiguracja modelu lokalnego (Ollama, LM Studio, pliki GGUF) jest w ustawieniach KSzOF-B
+  // panel modelu lokalnego (Ollama, LM Studio, pliki GGUF) – z modułu KSzOF-B, pokazywany tylko stąd
   window.openTask({ module: 'kszof-b', title: 'Model lokalny', group: 'Centrum AI', start: { action: 'settings-ai' } });
 }
 

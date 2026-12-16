@@ -53,7 +53,7 @@ Moduły działają **bez zmian w kodzie** (`src/modules/<id>/` to kopie `src/` z
 
 ## Centrum AI
 
-Kafelek „Centrum AI” zbiera wszystkie modele w jednym miejscu. Wybrany model obsługuje Asystenta IPET, KSzOF i Wzory.
+Kafelek „Centrum AI” to jedyne miejsce wyboru modelu – moduły (IPET, KSzOF-B, KSzOF-WF, Wzory) nie mają własnej zakładki „AI” w ustawieniach, a ich przyciski „Połącz konto AI” / „Ustawienia AI” otwierają Centrum AI. Wybrany model obsługuje wszystkie moduły.
 
 | Model | Jak się łączy | Start |
 |---|---|---|
@@ -63,7 +63,8 @@ Kafelek „Centrum AI” zbiera wszystkie modele w jednym miejscu. Wybrany model
 | Grok | konto X / Grok, program Grok Build (`grok login --device-auth`) | plan darmowy (ograniczone limity) |
 | DeepSeek | klucz OpenRouter (darmowy) | tylko modele bezpłatne (`:free`) |
 | Qwen | klucz OpenRouter (darmowy) | tylko modele bezpłatne (`:free`) |
-| Model lokalny | Ollama / LM Studio | bez limitów |
+| Claude – klucz API | klucz z console.anthropic.com | płatny za zużycie, używany tylko po wybraniu |
+| Model lokalny | Ollama / LM Studio (panel „Skonfiguruj model”) | bez limitów |
 
 - **Każde konto startuje jako darmowe.** Plan płatny włącza się dopiero, gdy Djin go wykryje (np. OpenRouter: `is_free_tier: false`, Grok: plan konta). Można go też ustawić ręcznie: Auto / Darmowy / Płatny.
 - Gdy model wyczerpie limit, zadanie przechodzi na kolejne połączone konto.
