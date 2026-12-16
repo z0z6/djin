@@ -19,6 +19,8 @@ const { app, dialog, session, BrowserWindow } = electron;
 const compat = require('./compat');
 
 const hosts = []; // wszystkie moduły – do rozpoznania, kto wywołuje require('electron')
+let HUB = null; // Centrum AI Djina (src/main/ai-hub.js)
+function setHub(h) { HUB = h; }
 
 function ownerOf(filename) {
   if (!filename) return null;
@@ -36,6 +38,19 @@ function installHook() {
     if (owner) {
       if (request === 'electron') return owner.electron;
       const exp = orig.apply(this, arguments);
+      // dostawcy AI modułu: Grok / DeepSeek / Qwen z Centrum AI Djina, Claude tylko na planie płatnym
+      if (/(^|\/)ai\/providers(\.js)?$/.test(request) && exp && typeof exp.createProvider === 'function' && !exp.__djin) {
+        const orig = exp.createProvider;
+        const extra = ['grok', 'deepseek', 'qwen'];
+        if (Array.isArray(exp.MODES)) for (const id of extra) if (!exp.MODES.includes(id)) exp.MODES.push(id);
+        const createProvider = (id, ...rest) => {
+          if (HUB && HUB.handles(id)) return HUB.provider(id);
+          const p = orig(id, ...rest);
+          if (id === 'claude-code' && HUB && HUB.claudeTier() !== 'paid') return HUB.blockedClaude(p);
+          return p;
+        };
+        return Object.assign({}, exp, { createProvider, __djin: true });
+      }
       // magazyn danych modułu – zapamiętujemy instancję (synchronizacja ustawień AI między modułami)
       if (/^\.\/store(\.js)?$/.test(request) && exp && typeof exp.Store === 'function' && !exp.Store.__djin) {
         const Base = exp.Store;
@@ -204,8 +219,16 @@ class ModuleHost extends EventEmitter {
     const win = () => this.getWindow();
     const fwd = new EventEmitter();
     for (const ev of ['maximize', 'unmaximize', 'focus', 'blur', 'minimize', 'restore']) win().on(ev, (...a) => fwd.emit(ev, ...a));
+    // wysyłki modułu do jego okna (np. postęp logowania do konta AI) widzi też Centrum AI w powłoce
+    const wcOut = new Proxy(wc, {
+      get(t, k) {
+        if (k === 'send') return (ch, ...a) => { t.send(ch, ...a); host.emit('send', ch, ...a); };
+        const v = t[k];
+        return typeof v === 'function' ? v.bind(t) : v;
+      }
+    });
     const proxy = {
-      webContents: wc,
+      webContents: wcOut,
       id: wc.id,
       loadFile(file, o) { host.pendingLoad = { kind: 'file', target: file, opts: o }; return Promise.resolve(); },
       loadURL(url, o) { host.pendingLoad = { kind: 'url', target: url, opts: o }; return Promise.resolve(); },
@@ -291,4 +314,4 @@ function migrateLegacy(host, legacyNames) {
   return null;
 }
 
-module.exports = { ModuleHost, migrateLegacy };
+module.exports = { ModuleHost, migrateLegacy, setHub };

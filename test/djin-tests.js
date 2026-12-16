@@ -15,6 +15,8 @@ const PRIV = require(path.join(ROOT, 'modules', 'ipet', 'renderer', 'lib', 'priv
 const CAT = require(path.join(ROOT, 'modules', 'ipet', 'renderer', 'lib', 'catalog.js'));
 const { bridgeFor } = require(path.join(ROOT, 'main', 'bridges.js'));
 const { DjinStore } = require(path.join(ROOT, 'main', 'djin-store.js'));
+let HUBLIB = null;
+try { HUBLIB = require(path.join(ROOT, 'main', 'ai-hub.js')); } catch (_) { /* wymaga Electrona (safeStorage) – testy funkcji czystych niżej przez kopię */ }
 
 let passed = 0, failed = 0;
 const tests = [];
@@ -159,6 +161,40 @@ test('ustawienia powłoki: okładka domyślnie włączona, zapis i scalanie', ()
   assert.strictEqual(s2.data.cover.show, false);
   assert.strictEqual(s2.data.pion, 'wf');
   assert.strictEqual(s2.data.hints, true, 'zmiana jednego ustawienia nie kasuje pozostałych');
+});
+
+test('Centrum AI: wybór modelu OpenRouter – darmowy na planie darmowym, najnowszy płatny po wykryciu kredytów', () => {
+  const { pickModel } = HUBLIB;
+  const models = [
+    { id: 'deepseek/deepseek-v4-flash:free', created: 300, pricing: { prompt: '0', completion: '0' } },
+    { id: 'deepseek/deepseek-v4-pro', created: 400, pricing: { prompt: '0.000001', completion: '0.000002' } },
+    { id: 'deepseek/deepseek-r1:free', created: 100, pricing: { prompt: '0', completion: '0' } },
+    { id: 'qwen/qwen4-max', created: 500, pricing: { prompt: '0.000002', completion: '0.000006' } },
+    { id: 'openai/gpt-x', created: 900, pricing: { prompt: '0', completion: '0' } }
+  ];
+  assert.deepStrictEqual(pickModel(models, 'deepseek', 'free'), { model: 'deepseek/deepseek-v4-flash:free', free: true });
+  assert.deepStrictEqual(pickModel(models, 'deepseek', 'paid'), { model: 'deepseek/deepseek-v4-pro', free: false });
+  assert.strictEqual(pickModel(models, 'qwen', 'free'), null, 'brak darmowego Qwen → null (Djin przejdzie do innego konta)');
+  assert.deepStrictEqual(pickModel(models, 'qwen', 'paid'), { model: 'qwen/qwen4-max', free: false });
+});
+
+test('Centrum AI: odpowiedź Grok Build (json) i rozpoznanie planu', () => {
+  const { grokText, grokPlan } = HUBLIB;
+  assert.strictEqual(grokText('{"result":"{\\"ok\\":true}","session_id":"x"}'), '{"ok":true}');
+  assert.strictEqual(grokText('{"type":"start"}\n{"type":"result","response":"Gotowe"}'), 'Gotowe');
+  assert.strictEqual(grokText('zwykły tekst'), 'zwykły tekst');
+  assert.strictEqual(grokPlan('Plan: SuperGrok\ngrok-4.7').tier, 'paid');
+  assert.strictEqual(grokPlan('Plan: Free\ngrok-4.7-mini').tier, 'free');
+});
+
+test('Claude startuje w planie darmowym (KSzOF): Claude Code nie jest używany bez wykrytego planu płatnego', () => {
+  for (const id of ['kszof-b', 'kszof-wf']) {
+    const P = require(path.join(ROOT, 'modules', id, 'main', 'ai', 'providers.js'));
+    assert.strictEqual(P.effectiveTier({ plans: {}, detected: {} }, 'claude-code'), 'free', id);
+    assert.strictEqual(P.effectiveTier({ plans: {}, detected: { 'claude-code': { tier: 'paid' } } }, 'claude-code'), 'paid', id);
+    const chain = P.providerChain({ provider: 'codex', fallback: true, connected: { codex: true, 'claude-code': true } });
+    assert(!chain.includes('claude-code'), id + ': darmowy Claude nie jest zastępstwem');
+  }
 });
 
 (async () => {

@@ -26,11 +26,16 @@ const steps = [
   ['b-op.json', 'kszof-b', 'JSON.stringify({ view: state.view, docType: state.op && state.op.docType, period: state.op && state.op.school.period })', 0],
   ['b-export.json', 'kszof-b', "(async () => { state.op.person.firstName = 'Ala'; state.op.person.lastName = 'Testowa'; await api.saveOpinion(state.op); const a = await api.exportOpinion(state.op.id, 'docx'); const b = await api.exportOpinion(state.op.id, 'pdf'); return JSON.stringify({ a: a && a.path, b: b && b.path }); })()", 0],
   ['ipet-guard.json', 'ipet', "api.aiRun({ task: 'test', system: 'x', prompt: 'PESEL ucznia 44051401359' }).then(() => JSON.stringify({ blocked: false }), (e) => JSON.stringify({ blocked: /Strażnik/.test(e.message), msg: e.message }))", 0],
+  ['hub-claude.json', 'shell', "djin.aiCenter.use('claude-code').then(() => JSON.stringify({ ok: true }), (e) => JSON.stringify({ blocked: /Pro/.test(e.message) }))", 0],
+  ['hub-use.json', 'shell', "djin.aiCenter.use('deepseek').then((s) => JSON.stringify(s))", 0],
+  ['hub-run.json', 'ipet', "api.aiRun({ task: 'test', system: 'Test.', prompt: 'Opisz krótko funkcjonowanie ucznia {{UCZEN}}.' }).then(() => JSON.stringify({ routed: false }), (e) => JSON.stringify({ routed: /OpenRouter/.test(e.message), msg: e.message }))", 0],
+  ['hub-run-b.json', 'kszof-b', "api.testAi ? api.testAi('deepseek').then(() => JSON.stringify({ routed: false }), (e) => JSON.stringify({ routed: /OpenRouter/.test(e.message), msg: e.message })) : JSON.stringify({ routed: 'n/a' })", 0],
+  ['hub-none.json', 'shell', "djin.aiCenter.use('none').then(() => '{}')", 0],
   ['t-wzory', 'shell', tile(6), 3000],
   ['wz-doc', 'wzory', "state.student = { key: 'x', personal: { imie: 'Ala', nazwisko: 'Testowa', klasa: 'II a' } }; openTemplate('kopia_potwierdzenie'); exportDocx(currentDoc(), 'test').then(() => true)", 1500]
 ];
 const env = { ...process.env, DJIN_NO_CAPTURE: process.env.DJIN_E2E_SHOTS ? '' : '1', DJIN_DATA_DIR: data, DJIN_SHOTS: shots, DJIN_EXPORT_DIR: exp, DJIN_STEPS: steps.map(([n, t, js, ms]) => `${n}@${t}=${enc(js)}=${ms}`).join(',') };
-const r = spawnSync(electron, [path.join(__dirname, '..'), '--no-sandbox', '--disable-gpu'], { env, encoding: 'utf8', timeout: 300000 });
+const r = spawnSync(electron, [path.join(__dirname, '..'), '--no-sandbox', '--disable-gpu'], { env, encoding: 'utf8', timeout: Number(process.env.DJIN_E2E_TIMEOUT) || 300000 });
 if (r.status !== 0) console.log(`Electron: kod ${r.status}${r.error ? ' – ' + r.error.message : ''}\n${(r.stdout || '').slice(-3000)}\n${(r.stderr || '').split('\n').filter((l) => !/dbus|Fontconfig|gvt1/.test(l)).slice(-40).join('\n')}`);
 
 const read = (f) => { const t = fs.readFileSync(path.join(shots, f), 'utf8'); try { return JSON.parse(JSON.parse(t)); } catch (_) { return JSON.parse(t); } };
@@ -43,5 +48,9 @@ check('kafelek „Ocena roczna” → KSzOF-B, okno nowej oceny', () => assert(r
 check('nowa ocena: ocena opisowa, okres roczna', () => { const s = read('b-op.json'); assert.strictEqual(s.view, 'editor'); assert.strictEqual(s.docType, 'ocena'); assert.strictEqual(s.period, 'roczna'); });
 check('KSzOF-B w Djinie: eksport DOCX i PDF', () => { const e = read('b-export.json'); assert(e.a && fs.existsSync(e.a) && e.b && fs.existsSync(e.b), JSON.stringify(e)); });
 check('Asystent IPET w Djinie: strażnik prywatności blokuje PESEL', () => assert(read('ipet-guard.json').blocked));
+check('Centrum AI: Claude na planie darmowym nie jest włączany do zadań', () => assert(read('hub-claude.json').blocked));
+check('Centrum AI: wybrany DeepSeek obowiązuje we wszystkich modułach', () => { const s = read('hub-use.json'); assert.strictEqual(s.mode, 'deepseek'); });
+check('Centrum AI: zadanie Asystenta IPET trafia do DeepSeek (OpenRouter)', () => { const r = read('hub-run.json'); assert(r.routed, JSON.stringify(r)); });
+check('Centrum AI: test DeepSeek w KSzOF-B też idzie przez OpenRouter', () => { const r = read('hub-run-b.json'); assert(r.routed === true, JSON.stringify(r)); });
 check('Wzory: zapis DOCX', () => assert(fs.readdirSync(exp).some((f) => f.endsWith('.docx')), 'brak pliku w ' + exp));
 console.log(`\n${ok} zaliczonych · zrzuty: ${shots}`);

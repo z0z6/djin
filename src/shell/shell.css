@@ -196,3 +196,45 @@ body.platform-darwin .cover-win { display: none; }
 @media (max-width: 1180px) { .more { grid-template-columns: repeat(3, minmax(0, 1fr)); } .group-sub { min-height: 54px; } }
 @media (max-height: 760px) { .hero { margin-bottom: 30px; } .mini-genie { width: 86px; height: 80px; } .steps { display: none; } }
 @media (prefers-reduced-motion: reduce) { .home.animate .group, .home.animate .tile, .home.animate .more-btn, .cover-cta { animation: none; } }
+
+/* ─────────── Centrum AI ─────────── */
+.ai-center { padding-top: 24px; }
+.ai-head { display: flex; gap: 24px; align-items: flex-start; margin-bottom: 20px; }
+.ai-head h1 { font-family: var(--display); font-size: 30px; margin: 0 0 6px; color: #241a4a; }
+.ai-head p { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.5; max-width: 760px; }
+.ai-privacy { flex-shrink: 0; width: 300px; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: #eafaf6; border: 1px solid #b6e8dc; color: #0b5f56; font-size: 12.5px; line-height: 1.45; }
+.ai-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.ai-card { background: #fff; border: 1px solid rgba(60, 40, 140, .12); border-left: 5px solid var(--acc); border-radius: 16px; padding: 14px 16px; box-shadow: 0 2px 8px rgba(60, 40, 140, .06); color: var(--ink); }
+.ai-card.active { box-shadow: 0 0 0 2px var(--acc), 0 10px 26px rgba(60, 40, 140, .14); }
+.ai-top { display: flex; align-items: center; gap: 12px; }
+.ai-mark { width: 38px; height: 38px; border-radius: 11px; background: var(--acc); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 17px; flex-shrink: 0; }
+.ai-title { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.ai-title b { font-size: 15.5px; color: #120c26; }
+.ai-title small { font-size: 11.5px; color: var(--ink-3); }
+.ai-badge { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; background: var(--acc); color: #fff; font-size: 12px; font-weight: 650; }
+.ai-how { margin: 8px 0 6px; font-size: 12.5px; color: var(--ink-2); }
+.ai-status { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 550; color: var(--ink); }
+.ai-status.off { color: var(--ink-3); font-weight: 500; }
+.ai-status.busy .dot { background: #8b6cff; animation: blink 1s infinite; }
+.ai-status.warn .dot { background: #e8a10f; }
+@keyframes blink { 50% { opacity: .3; } }
+.ai-note { margin: 6px 0 0; font-size: 12px; color: #8a5a10; background: #fff8e6; border-radius: 8px; padding: 6px 9px; }
+.ai-plan { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12.5px; color: var(--ink-2); }
+.ai-plan select { font: inherit; font-size: 12.5px; padding: 4px 8px; border-radius: 8px; border: 1px solid rgba(60, 40, 140, .2); background: #fff; color: var(--ink); }
+.ai-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.ai-card .btn, .ai-center .btn { background: #f4f0ff; color: #2a1f5e; border: 1px solid rgba(109, 79, 224, .25); }
+.ai-card .btn:hover { border-color: var(--acc); }
+.ai-card .btn.primary { background: var(--acc); color: #fff; border-color: var(--acc); }
+.ai-card .btn.ghost { background: #fff; }
+.ai-card .btn.use { background: #fff; color: var(--acc); border-color: var(--acc); font-weight: 650; padding: 6px 12px; }
+.ai-card .btn.use:hover { background: var(--acc); color: #fff; }
+.ai-card .btn:disabled { opacity: .55; cursor: default; }
+.ai-login { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: #f6f3ff; border: 1px dashed rgba(109, 79, 224, .35); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; font-size: 13px; }
+.ai-login p { margin: 0; }
+.ai-login .err { color: #b3261e; }
+.ai-code { display: flex; align-items: center; gap: 8px; }
+.ai-code b { font-family: ui-monospace, Consolas, monospace; font-size: 16px; letter-spacing: .08em; }
+.inp { font: inherit; padding: 7px 10px; border-radius: 9px; border: 1px solid rgba(60, 40, 140, .25); background: #fff; color: #17112e; min-width: 220px; }
+.inp.wide { width: 100%; margin: 8px 0; }
+.ai-log { margin: 8px 0 0; max-height: 90px; overflow: auto; background: #1d1640; color: #d9d2ff; font-size: 11px; padding: 8px; border-radius: 8px; white-space: pre-wrap; }
+@media (max-width: 1100px) { .ai-grid { grid-template-columns: 1fr; } .ai-head { flex-direction: column; } .ai-privacy { width: auto; } }

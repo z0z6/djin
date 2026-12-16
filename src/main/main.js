@@ -7,7 +7,8 @@ const compat = require('./compat');
 const path = require('path');
 const fs = require('fs');
 
-const { ModuleHost, migrateLegacy } = require('./module-host');
+const { ModuleHost, migrateLegacy, setHub } = require('./module-host');
+const { AiHub, HUB_IDS } = require('./ai-hub');
 const { bridgeFor, EMBED_CSS } = require('./bridges');
 const { DjinStore } = require('./djin-store');
 
@@ -58,13 +59,14 @@ const wzory = require('../modules/wzory/main');
 let wzoryView = null;
 
 let store = null;
+let hub = null;
 
 // ─────────── synchronizacja kont AI między modułami ───────────
 // Logowanie do ChatGPT / Gemini / Claude jest wspólne dla komputera (programy CLI), ustawienia – w każdym module.
 // Gdy użytkownik zmieni konto w jednym module, Djin przenosi tę zmianę do pozostałych.
 const ACC_KEYS = ['order', 'fallback', 'connected', 'consent', 'paths', 'model', 'codexModel', 'geminiModel', 'apiModel', 'claudePath'];
 const KSZOF_KEYS = ['plans', 'detected', 'paidModels', 'local'];
-const ACCOUNT_PROVIDERS = ['codex', 'gemini', 'claude-code', 'api'];
+const ACCOUNT_PROVIDERS = ['codex', 'gemini', 'claude-code', 'api', ...HUB_IDS];
 const isKszof = (h) => h.id.startsWith('kszof');
 const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 const aiSig = (h) => (h.store ? JSON.stringify(h.store.settings.ai) : '');
@@ -78,7 +80,7 @@ function syncAi(from) {
   if (from._aiSig === sig) return;
   from._aiSig = sig;
   const src = from.store.settings.ai;
-  const providerUsable = src.provider === 'api' ? hasKey(from) : !!(src.connected || {})[src.provider];
+  const providerUsable = src.provider === 'api' ? hasKey(from) : (src.provider === 'claude-code' && hub && hub.claudeTier() !== 'paid') ? false : !!(src.connected || {})[src.provider];
   syncing = true;
   try {
     for (const h of Object.values(modules)) {
@@ -110,8 +112,10 @@ function aiSummary() {
   const h = modules['kszof-b'].store ? modules['kszof-b'] : modules.ipet;
   if (!h.store) return { mode: 'none', label: 'Bez AI' };
   const ai = h.store.settings.ai;
-  const names = { codex: 'ChatGPT', gemini: 'Google Gemini', 'claude-code': 'Claude', api: 'Klucz API Claude', local: 'Model lokalny', none: 'Bez AI' };
-  const connected = ai.provider === 'none' ? false : ai.provider === 'local' ? true : ai.provider === 'api' ? hasKey(h) : !!(ai.connected || {})[ai.provider];
+  const names = { codex: 'ChatGPT', gemini: 'Google Gemini', 'claude-code': 'Claude', api: 'Klucz API Claude', local: 'Model lokalny', none: 'Bez AI', grok: 'Grok', deepseek: 'DeepSeek', qwen: 'Qwen' };
+  const connected = ai.provider === 'none' ? false : ai.provider === 'local' ? true : ai.provider === 'api' ? hasKey(h)
+    : ai.provider === 'grok' ? !!(hub && (hub.cfg.grok || {}).connected) : ['deepseek', 'qwen'].includes(ai.provider) ? !!(hub && hub.getKey())
+      : ai.provider === 'claude-code' && hub && hub.claudeTier() !== 'paid' ? false : !!(ai.connected || {})[ai.provider];
   return { mode: ai.provider, label: names[ai.provider] || ai.provider, connected };
 }
 
@@ -301,6 +305,57 @@ function registerIpc() {
     if (action === 'maximize') { const t = !win.isMaximized(); if (t) win.maximize(); else win.unmaximize(); return t; }
     return win.isMaximized();
   });
+  // ── Centrum AI ──
+  const kb = () => modules['kszof-b'];
+  const ACC = ['codex', 'gemini', 'claude-code'];
+  handle('djin:ai:status', async (id) => {
+    if (id === 'grok') return { ...(await hub.grokStatus()), tier: hub.tier('grok'), plan: hub.cfg.grok && hub.cfg.grok.detected, manual: (hub.cfg.plans || {}).grok || 'auto' };
+    if (id === 'deepseek' || id === 'qwen') {
+      let det = (hub.cfg.openrouter || {}).detected || null;
+      if (hub.getKey()) det = await hub.detectOpenRouter().catch(() => det);
+      return { id, hasKey: !!hub.getKey(), detected: det, tier: hub.tier(id), manual: (hub.cfg.plans || {})[id] || 'auto' };
+    }
+    if (ACC.includes(id)) {
+      const st = await kb().invoke('account:status', id);
+      return { ...st, tier: id === 'claude-code' ? hub.claudeTier() : st.tier, manual: (kb().store.settings.ai.plans || {})[id] || 'auto' };
+    }
+    if (id === 'local') { const ai = kb().store.settings.ai; return { id, model: (ai.local || {}).model || (ai.local || {}).lmsModel || '' }; }
+    return { id };
+  });
+  handle('djin:ai:current', () => ({ provider: kb().store.settings.ai.provider, consent: (store.data.ai || {}).consent || {}, summary: aiSummary() }));
+  handle('djin:ai:consent', (id) => { store.update({ ai: { consent: { [id]: new Date().toISOString() } } }); return true; });
+  handle('djin:ai:install', async (id) => {
+    if (id === 'grok') { await hub.grokInstall((text) => sendShell('djin:acc', { id, type: 'log', text: String(text) })); return hub.grokStatus(); }
+    return kb().invoke('account:install', id);
+  });
+  handle('djin:ai:login', (id, mode) => (id === 'grok' ? hub.grokLogin() : kb().invoke('account:login', id, mode || 'auto')));
+  handle('djin:ai:code', (id, code) => kb().invoke('account:code', id, code));
+  handle('djin:ai:cancel', (id) => (id === 'grok' ? hub.grokCancel() : kb().invoke('account:cancel', id)));
+  handle('djin:ai:logout', async (id) => { const r = id === 'grok' ? await hub.grokLogout() : await kb().invoke('account:logout', id); sendShell('djin:ai', aiSummary()); return r; });
+  handle('djin:ai:plan', async (id, value) => {
+    if (!['auto', 'free', 'paid'].includes(value)) throw new Error('Nieznany plan.');
+    if (HUB_IDS.includes(id)) { hub.save({ plans: { [id]: value } }); return true; }
+    await kb().invoke('account:plan', id, value);
+    sendShell('djin:ai', aiSummary());
+    return true;
+  });
+  handle('djin:ai:setKey', async (key) => { hub.setKey(key); const det = key ? await hub.detectOpenRouter() : null; sendShell('djin:ai', aiSummary()); return det; });
+  handle('djin:ai:test', (id) => (HUB_IDS.includes(id) ? hub.provider(id).test() : kb().invoke('ai:test', id)));
+  handle('djin:ai:use', async (id) => {
+    if (id === 'claude-code' && hub.claudeTier() !== 'paid') throw new Error('Claude Code działa tylko w planach Pro, Max lub Ultra. Djin włączy Claude, gdy wykryje płatny plan – albo zaznacz plan płatny ręcznie, jeśli go masz.');
+    if (HUB_IDS.includes(id)) {
+      for (const h of Object.values(modules)) {
+        if (!h.store) continue;
+        h.store.updateSettings({ ai: { provider: id, connected: { [id]: true } } });
+        h._aiSig = aiSig(h);
+        h.stale = true;
+      }
+    } else {
+      await kb().invoke('ai:mode', id);
+    }
+    sendShell('djin:ai', aiSummary());
+    return aiSummary();
+  });
   handle('djin:openExternal', (u) => { if (/^https:\/\//.test(u)) shell.openExternal(u); return true; });
   handle('djin:openData', () => shell.openPath(dataRoot));
 }
@@ -339,6 +394,13 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 
 app.whenReady().then(async () => {
   store = new DjinStore(dataRoot);
+  hub = new AiHub({ dataRoot, store, modules, emit: (ch, p) => sendShell(ch, p) });
+  setHub(hub);
+  // postęp instalacji i logowania kont (KSzOF-B) – także do Centrum AI w powłoce
+  modules['kszof-b'].on('send', (ch, p) => {
+    if (ch === 'account:log') sendShell('djin:acc', { ...p, type: 'log' });
+    if (ch === 'account:login') { sendShell('djin:acc', { ...p, type: 'login' }); if (p && p.stage === 'done') setTimeout(() => sendShell('djin:ai', aiSummary()), 300); }
+  });
   nativeTheme.themeSource = 'system';
   createWindow();
   registerIpc();

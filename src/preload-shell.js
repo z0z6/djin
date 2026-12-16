@@ -18,8 +18,22 @@ contextBridge.exposeInMainWorld('djin', {
   windowControl: (a) => call('djin:window', a),
   openExternal: (u) => call('djin:openExternal', u),
   openData: () => call('djin:openData'),
+  aiCenter: {
+    status: (id) => call('djin:ai:status', id),
+    current: () => call('djin:ai:current'),
+    consent: (id) => call('djin:ai:consent', id),
+    install: (id) => call('djin:ai:install', id),
+    login: (id, mode) => call('djin:ai:login', id, mode),
+    code: (id, code) => call('djin:ai:code', id, code),
+    cancel: (id) => call('djin:ai:cancel', id),
+    logout: (id) => call('djin:ai:logout', id),
+    plan: (id, v) => call('djin:ai:plan', id, v),
+    setKey: (k) => call('djin:ai:setKey', k),
+    test: (id) => call('djin:ai:test', id),
+    use: (id) => call('djin:ai:use', id)
+  },
   on: (channel, fn) => {
-    if (!['djin:window', 'djin:ai', 'djin:nav'].includes(channel)) return () => {};
+    if (!['djin:window', 'djin:ai', 'djin:nav', 'djin:acc'].includes(channel)) return () => {};
     const h = (_e, p) => fn(p);
     ipcRenderer.on(channel, h);
     return () => ipcRenderer.removeListener(channel, h);

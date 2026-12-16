@@ -6,3 +6,5 @@
 - Moduł Wzory (`src/modules/wzory`) jest napisany dla Djina; wzory dokumentów: `renderer/lib/templates.js` (test sprawdza, że każde pole występuje w treści).
 - Prywatność: okna bez sieci (blokada żądań w sesjach), AI tylko przez proces główny i strażnika (`wzory/main/guard.js` + `ai:run` Asystenta IPET).
 - Przed pushem: `npm test` i `xvfb-run -a npm run test:e2e`. Komunikaty commitów po polsku.
+- Świadome zmiany w kopiach modułów (Djin): `kszof-*/main/ai/providers.js` (effectiveTier) i `kszof-*/main/accounts.js` (withPlan) – Claude domyślnie w planie darmowym. Przy aktualizacji modułu z repo źródłowego zachowaj te dwie linie (komentarz „Djin:”).
+- Centrum AI: `src/main/ai-hub.js` (Grok przez Grok Build, DeepSeek/Qwen przez OpenRouter, plany), podpięte do modułów w `module-host.js` (podmiana `createProvider`), UI w `src/shell/ai-center.js`.

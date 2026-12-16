@@ -117,7 +117,7 @@ function effectiveTier(ai, id) {
   if (o === 'free' || o === 'paid') return o;
   const d = (ai.detected || {})[id];
   if (d && d.tier) return d.tier;
-  return id === 'claude-code' ? 'paid' : 'free'; // Claude Code działa tylko na płatnym planie
+  return 'free'; // Djin: każde konto startuje jako darmowe – Claude Code zadziała dopiero po wykryciu planu Pro/Max/Ultra
 }
 
 // Model dla konta: na planie darmowym – domyślny model konta (bez wymuszania),

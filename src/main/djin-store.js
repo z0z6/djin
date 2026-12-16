@@ -6,7 +6,8 @@ const path = require('path');
 const DEFAULTS = {
   cover: { show: true }, // okładka z dżinem przy starcie (false – od razu kafelki)
   hints: true,
-  pion: 'b' // ostatnio wybrany kwestionariusz: 'b' (pion B) albo 'wf'
+  pion: 'b', // ostatnio wybrany kwestionariusz: 'b' (pion B) albo 'wf'
+  ai: { plans: {}, grok: {}, openrouter: {}, consent: {} } // Centrum AI: plany (auto/darmowy/płatny), Grok, OpenRouter
 };
 
 function merge(a, b) {

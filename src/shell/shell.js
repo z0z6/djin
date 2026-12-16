@@ -52,7 +52,7 @@ const MORE = [
   { id: 'students', acc: '#6d4fe0', icon: 'users', label: 'Moi uczniowie', hint: 'orzeczenia i dokumenty', run: () => openTask({ module: 'ipet', title: 'Moi uczniowie', group: 'Uczniowie', start: { action: 'students' } }) },
   { id: 'oceny', acc: '#0b8f83', icon: 'clipboard', label: 'Oceny z kwestionariusza', hint: () => pionDef().label, run: () => openTask({ module: pionDef().module, title: 'Oceny uczniów', group: 'KSzOF · ' + pionDef().label, start: { action: 'list' } }) },
   { id: 'blank', acc: '#2f7be0', icon: 'sheet', label: 'Pusty kwestionariusz', hint: 'do druku', run: () => openTask({ module: pionDef().module, title: 'Kwestionariusz do druku', group: 'KSzOF · ' + pionDef().label, start: { action: 'forms' } }) },
-  { id: 'ai', acc: '#c2410c', icon: 'key', label: 'Konto AI', hint: () => (S.ai ? aiShort() : ''), run: () => openTask({ module: 'kszof-b', title: 'Konto AI', group: 'Ustawienia', start: { action: 'settings-ai' } }) },
+  { id: 'ai', acc: '#c2410c', icon: 'key', label: 'Centrum AI', hint: () => (S.ai ? aiShort() : ''), run: () => window.showAiCenter() },
   { id: 'settings', acc: '#5b5675', icon: 'gear', label: 'Ustawienia Djina', hint: 'okładka, dane', run: () => settingsSheet() }
 ];
 
@@ -88,7 +88,7 @@ function aiShort() {
 // ─────────── pasek górny ───────────
 function renderTopbar() {
   const tb = document.getElementById('topbar');
-  const inModule = S.view === 'module' && S.current;
+  const inModule = (S.view === 'module' || S.view === 'ai') && S.current;
   const a = S.ai || {};
   const aiClass = a.mode === 'none' ? 'off' : a.connected ? 'on' : 'warn';
   tb.replaceChildren(...[
@@ -209,6 +209,7 @@ async function openTask(task) {
 
 async function goHome() {
   if (S.view === 'home') return;
+  if (S.view === 'ai') { S.view = 'home'; S.current = null; renderTopbar(); renderHome(false); return; }
   S.view = 'home';
   S.current = null;
   document.body.classList.remove('in-module');
@@ -297,6 +298,7 @@ async function init() {
   document.body.classList.add('platform-' + S.info.platform);
   djin.on('djin:window', (s) => { S.maximized = s.maximized; renderTopbar(); });
   djin.on('djin:nav', (n) => { S.current = { module: n.module, title: ({ ipet: 'Asystent IPET', 'kszof-b': 'KSzOF – pion B', 'kszof-wf': 'KSzOF – WF', wzory: 'Wzory' })[n.module] || n.module, group: 'Djin' }; S.view = 'module'; document.body.classList.add('in-module'); renderTopbar(); });
+  djin.on('djin:acc', (p) => { if (S.view === 'ai' && window.onAccEvent) window.onAccEvent(p); });
   djin.on('djin:ai', (a) => { S.ai = a; renderTopbar(); if (S.view === 'home') { const m = document.querySelector('.more'); if (m) renderHome(false); } });
   document.getElementById('topbar').addEventListener('dblclick', (e) => { if (!e.target.closest('button')) djin.windowControl('maximize').then((m) => { S.maximized = m; renderTopbar(); }); });
   renderTopbar();

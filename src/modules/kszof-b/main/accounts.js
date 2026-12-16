@@ -88,7 +88,7 @@ class Accounts {
     const override = (ai.plans || {})[st.id];
     st.detectedTier = detected ? detected.tier : null;
     st.planName = detected ? detected.plan : null;
-    st.tier = override === 'free' || override === 'paid' ? override : st.detectedTier || (st.id === 'claude-code' ? 'paid' : 'free');
+    st.tier = override === 'free' || override === 'paid' ? override : st.detectedTier || 'free'; // Djin: domyślnie plan darmowy (także Claude)
     st.planManual = override === 'free' || override === 'paid';
     return st;
   }
