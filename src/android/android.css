@@ -1,0 +1,8 @@
+/* Djin na Androidzie: bez przycisków okna, większe pola dotyku, okładka dopasowana do telefonu */
+.platform-android .cover-win, .platform-android .tb-win, .platform-android .wbtn { display: none !important; }
+.platform-android #topbar { padding-top: env(safe-area-inset-top, 0px); -webkit-app-region: none; }
+.platform-android .tile, .platform-android .btn { min-height: 44px; }
+@media (max-width: 760px) {
+  .platform-android .cover-panel { left: 16px; right: 16px; bottom: 24px; top: auto; width: auto; max-width: none; }
+  .platform-android .cover-img { object-position: 30% center; }
+}

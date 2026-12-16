@@ -5,3 +5,5 @@ test/out-*
 .DS_Store
 src/shell/vendor/
 src/modules/*/renderer/vendor/
+/www/
+/android/

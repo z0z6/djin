@@ -51,6 +51,24 @@ Moduły działają **bez zmian w kodzie** (`src/modules/<id>/` to kopie `src/` z
 ![Wzór: zawiadomienie o spotkaniu zespołu](docs/zrzuty/5-wzor-zawiadomienie.png)
 ![Z dokumentu źródłowego – tekst dla AI bez danych osobowych](docs/zrzuty/6-dokument-zrodlowy.png)
 
+## Centrum AI
+
+Kafelek „Centrum AI” zbiera wszystkie modele w jednym miejscu. Wybrany model obsługuje Asystenta IPET, KSzOF i Wzory.
+
+| Model | Jak się łączy | Start |
+|---|---|---|
+| ChatGPT | darmowe konto, program Codex | plan darmowy |
+| Google Gemini | darmowe konto Google, program Antigravity | plan darmowy |
+| Claude | konto Claude, program Claude Code | plan darmowy – Claude Code nie działa na darmowym planie Claude, więc Djin używa go dopiero po wykryciu planu płatnego (Pro, Max) |
+| Grok | konto X / Grok, program Grok Build (`grok login --device-auth`) | plan darmowy (ograniczone limity) |
+| DeepSeek | klucz OpenRouter (darmowy) | tylko modele bezpłatne (`:free`) |
+| Qwen | klucz OpenRouter (darmowy) | tylko modele bezpłatne (`:free`) |
+| Model lokalny | Ollama / LM Studio | bez limitów |
+
+- **Każde konto startuje jako darmowe.** Plan płatny włącza się dopiero, gdy Djin go wykryje (np. OpenRouter: `is_free_tier: false`, Grok: plan konta). Można go też ustawić ręcznie: Auto / Darmowy / Płatny.
+- Gdy model wyczerpie limit, zadanie przechodzi na kolejne połączone konto.
+- Klucz OpenRouter jest zaszyfrowany na komputerze (`safeStorage`).
+
 ## Prywatność
 
 - Skany, zdjęcia i pliki uczniów nie opuszczają komputera. OCR, PDF i DOCX działają lokalnie.
@@ -75,6 +93,10 @@ src/
   shell/                  powłoka: okładka i kafelki (shell.js), grafika lampy i tła (scene.js), style (shell.css), assets/okladka.jpg
   modules/ipet|kszof-b|kszof-wf/   kopie aplikacji źródłowych (main/, renderer/, preload.js)
   modules/wzory/          nowy moduł: main.js, main/docx-fields.js (pola DOCX), main/guard.js, renderer/
+  main/ai-hub.js          Centrum AI: Grok (Grok Build), DeepSeek i Qwen (OpenRouter), plany darmowe/płatne
+  shell/ai-center.js      ekran Centrum AI
+  android/                Android: window.djin dla powłoki, przycisk powrotu w modułach, window.api Wzorów
+scripts/build-android-www.js   składa www/ dla Capacitora (powłoka + strony modułów + mosty kafelków)
 ```
 
 **Host modułów.** Dla kodu w `src/modules/<id>/` `require('electron')` zwraca podstawiony obiekt:
@@ -96,6 +118,8 @@ npm start
 npm run dist:linux     # AppImage + deb
 npm run dist:win       # Windows 10/11: instalator NSIS + wersja przenośna (portable)
 npm run dist:win7      # Windows 7/8/8.1: wersja przenośna na Electronie 22
+npm run test:android   # wersja na Androida (www/) w Electronie z atrapą Capacitora
+npm run android:sync   # www/ + npx cap sync android (najpierw: npx cap add android && python3 scripts/android-setup.py)
 python3 scripts/make-icon.py   # ikona z twarzy dżina na okładce
 ```
 
@@ -103,7 +127,7 @@ Zrzuty ekranu w trybie deweloperskim:
 `DJIN_DATA_DIR=/tmp/d DJIN_SHOTS=/tmp/s DJIN_STEPS="nazwa@cel=<encodeURIComponent(JS)>=<ms>,…" npm start`.
 Cel to `shell`, `ipet`, `kszof-b`, `kszof-wf` albo `wzory`. Zapisywany jest zrzut powłoki i aktywnego modułu.
 
-GitHub Actions: testy (także e2e pod xvfb, również na Electronie 22) → AppImage/deb, Windows 10/11 (instalator + portable), Windows 7 (portable) → wydanie przy tagu `v*`.
+GitHub Actions: testy (także e2e pod xvfb, również na Electronie 22, oraz test wersji na Androida) → AppImage/deb, Windows 10/11 (instalator + portable), Windows 7 (portable), Android (APK) → wydanie przy tagu `v*`. APK jest podpisany stałym kluczem, gdy w repozytorium są sekrety `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (wtedy aktualizacje nie kasują danych). Bez nich powstaje APK testowy (klucz debug).
 
 ## Stan prototypu i dalsze kroki
 
@@ -111,7 +135,7 @@ GitHub Actions: testy (także e2e pod xvfb, również na Electronie 22) → AppI
   - **Windows 10/11**: instalator `Djin-…-instalator.exe` albo wersja przenośna `Djin-…-portable.exe`. Wersja przenośna trzyma dane w folderze „Djin - dane” obok pliku .exe, więc działa np. z pendrive'a.
   - **Windows 7/8/8.1 (x64)**: wersja przenośna `Djin-…-win7-portable.exe` na Electronie 22 (warstwa zgodności `src/main/compat.js`). Kwestionariusze KSzOF, wzory i dokumenty działają. Programy kont AI (ChatGPT, Gemini, Claude Code) wymagają Windows 10+. Odczyt PDF w Asystencie IPET i we Wzorach może nie działać na starszej przeglądarce wbudowanej – wtedy wczytaj skan jako zdjęcie (JPG/PNG).
   - **Linux**: AppImage i deb.
-  - Android – do zrobienia (moduły mają warstwy Capacitora, ale powłoka z widokami wymaga osobnej wersji).
+  - **Android**: `Djin-…-android.apk` (Capacitor). Okładka i kafelki jak na komputerze. Moduły IPET, KSzOF-B, KSzOF-WF i Wzory to osobne strony – przycisk „✦ Djin” albo systemowe „Wstecz” wraca do kafelków. Dane zostają w prywatnym katalogu aplikacji (kopia w chmurze Google wyłączona), dokumenty zapisuje się przez „Udostępnij”. AI na telefonie: klucz API Claude w ustawieniach modułu. Programy kont z Centrum AI (Codex, Antigravity, Claude Code, Grok Build) działają tylko na komputerze.
 - Instalator Windows nie jest podpisany – Smart App Control może go blokować (podpis lub Microsoft Store, jak w Asystencie IPET).
 - Wzory z AI korzystają z kont połączonych w Asystencie IPET. Model lokalny w Wzorach – do dodania.
 

@@ -8,3 +8,4 @@
 - Przed pushem: `npm test` i `xvfb-run -a npm run test:e2e`. Komunikaty commitów po polsku.
 - Świadome zmiany w kopiach modułów (Djin): `kszof-*/main/ai/providers.js` (effectiveTier) i `kszof-*/main/accounts.js` (withPlan) – Claude domyślnie w planie darmowym. Przy aktualizacji modułu z repo źródłowego zachowaj te dwie linie (komentarz „Djin:”).
 - Centrum AI: `src/main/ai-hub.js` (Grok przez Grok Build, DeepSeek/Qwen przez OpenRouter, plany), podpięte do modułów w `module-host.js` (podmiana `createProvider`), UI w `src/shell/ai-center.js`.
+- Android (Capacitor, appId pl.z0z6.djin): `scripts/build-android-www.js` składa `www/` (powłoka + `modules/<id>/` + Wzory jako `modules/ipet/wzory.html`), mosty z `bridges.js` stają się plikami `djin-bridge.js` (CSP modułów nie pozwala na eval). Kod Androida: `src/android/`. Test: `xvfb-run -a npm run test:android` (atrapa Capacitora w `test/android/`). `www/` i `android/` są w .gitignore – APK buduje CI (job android).

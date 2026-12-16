@@ -5,7 +5,11 @@
 //  • etykieta + kropki lub podkreślenia, np. „Imię i nazwisko ucznia: ……………” albo „Klasa ________”
 //  • tabela: komórka z etykietą i pusta (albo wykropkowana) komórka obok
 // Wypełnianie zmienia tylko tekst w miejscu pola – formatowanie, tabele i nagłówki zostają.
-const JSZip = require('jszip');
+// Działa w Node (proces główny Djina) i w przeglądarce (Wzory na Androidzie: window.JSZip, dane w base64).
+const IN_NODE = typeof module === 'object' && module.exports && typeof window === 'undefined';
+const JSZip = IN_NODE ? require('jszip') : window.JSZip;
+// wejście: Buffer / Uint8Array albo tekst base64
+const loadZip = (input) => JSZip.loadAsync(input, typeof input === 'string' ? { base64: true } : undefined);
 
 const strip = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/\s+/g, ' ').trim();
 const decode = (s) => String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
@@ -192,7 +196,7 @@ function fillXml(xml, values) {
 const PARTS = (zip) => Object.keys(zip.files).filter((n) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(n));
 
 async function analyzeDocx(buffer) {
-  const zip = await JSZip.loadAsync(buffer);
+  const zip = await loadZip(buffer);
   if (!zip.file('word/document.xml')) throw new Error('To nie jest dokument Word (.docx).');
   const found = [];
   for (const part of PARTS(zip)) found.push(...scanXml(await zip.file(part).async('string')));
@@ -200,14 +204,14 @@ async function analyzeDocx(buffer) {
 }
 
 async function fillDocx(buffer, values) {
-  const zip = await JSZip.loadAsync(buffer);
+  const zip = await loadZip(buffer);
   for (const part of PARTS(zip)) zip.file(part, fillXml(await zip.file(part).async('string'), values || {}));
-  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  return zip.generateAsync({ type: IN_NODE ? 'nodebuffer' : 'base64', compression: 'DEFLATE' });
 }
 
 // Tekst dokumentu (akapity w kolejności, komórki tabel oddzielone „ | ”)
 async function docxText(buffer, zipIn) {
-  const zip = zipIn || await JSZip.loadAsync(buffer);
+  const zip = zipIn || await loadZip(buffer);
   const f = zip.file('word/document.xml');
   if (!f) throw new Error('To nie jest dokument Word (.docx).');
   const xml = await f.async('string');
@@ -219,4 +223,6 @@ async function docxText(buffer, zipIn) {
   return lines.join('\n');
 }
 
-module.exports = { analyzeDocx, fillDocx, docxText, scanXml, fillXml, groupFields, keyForLabel, findInParagraph, replaceInParagraph };
+const API = { analyzeDocx, fillDocx, docxText, scanXml, fillXml, groupFields, keyForLabel, findInParagraph, replaceInParagraph };
+if (IN_NODE) module.exports = API;
+else window.WZORY = Object.assign(window.WZORY || {}, { docx: API });

@@ -238,3 +238,21 @@ body.platform-darwin .cover-win { display: none; }
 .inp.wide { width: 100%; margin: 8px 0; }
 .ai-log { margin: 8px 0 0; max-height: 90px; overflow: auto; background: #1d1640; color: #d9d2ff; font-size: 11px; padding: 8px; border-radius: 8px; white-space: pre-wrap; }
 @media (max-width: 1100px) { .ai-grid { grid-template-columns: 1fr; } .ai-head { flex-direction: column; } .ai-privacy { width: auto; } }
+
+/* wąski ekran (telefon z Androidem, małe okno): jedna kolumna, baner z dżinem nad tekstem */
+@media (max-width: 760px) {
+  .topbar { gap: 8px; padding: 0 10px; }
+  .tb-name { font-size: 18px; }
+  .tb-crumbs, .tb-hint { display: none; }
+  .tb-ai { padding: 5px 10px; font-size: 11.5px; max-width: 52vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .home-inner { padding: 14px 14px 24px; }
+  .hero.banner { display: block; min-height: 0; padding: 172px 18px 16px; margin-bottom: 40px;
+    background: linear-gradient(180deg, rgba(244, 240, 255, 0) 0, rgba(244, 240, 255, 0) 120px, #f4f0ff 176px, #f7f4ff 100%), url('assets/okladka.jpg') -30px -4px / 520px auto no-repeat, #f7f4ff; }
+  .hero-txt h1 { font-size: 25px; }
+  .hero-txt p { font-size: 13.5px; }
+  .steps { display: none; }
+  .groups { grid-template-columns: 1fr; gap: 44px; }
+  .group-sub { min-height: 0; }
+  .more { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ai-grid { grid-template-columns: 1fr; }
+}
