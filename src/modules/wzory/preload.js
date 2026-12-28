@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('api', {
   deleteOwnTemplate: (id) => call('template:deleteOwn', id),
   fillDocx: (o) => call('docx:fill', o),
   saveFile: (f) => call('file:save', f),
+  saveAll: (o) => call('files:saveAll', o),
   savePdf: (f) => call('file:savePdf', f),
   aiRun: (req, student) => call('ai:run', req, student),
   aiStatus: () => call('ai:status'),

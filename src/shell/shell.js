@@ -37,7 +37,8 @@ const GROUPS = [
     tiles: [
       { id: 'lib', title: 'Wzory urzędowe', icon: 'books', desc: 'Zawiadomienia, protokoły, informacje dla rodziców i poradni', start: { action: 'library' } },
       { id: 'own', title: 'Moje szablony', icon: 'stamp', desc: 'Zrób szablon z druku, którego używasz – Word, skan, zdjęcie', start: { action: 'own' } },
-      { id: 'source', title: 'Z dokumentu źródłowego', icon: 'flask', desc: 'Opinia PPP, poprzedni IPET, notatki → nowy dokument', start: { action: 'source' } }
+      { id: 'source', title: 'Z dokumentu źródłowego', icon: 'flask', desc: 'Opinia PPP, poprzedni IPET, notatki → nowy dokument', start: { action: 'source' } },
+      { id: 'batch', title: 'Komplet dla kilku uczniów', icon: 'users', desc: 'Kilka dokumentów naraz – Djin wpisze dane i zapisze do folderów uczniów', desktop: true, start: { action: 'batch' } }
     ]
   }
 ];
@@ -138,7 +139,7 @@ function groupEl(g, gi) {
     h('h2', null, g.title),
     h('p', { class: 'group-sub' }, g.sub),
     pionSeg,
-    h('div', { class: 'tiles' }, g.tiles.map((t, i) => tileEl(t, g, gi * 3 + i))));
+    h('div', { class: 'tiles' }, g.tiles.filter((t) => !t.desktop || S.info.platform !== 'android').map((t, i) => tileEl(t, g, gi * 3 + i))));
 }
 
 function renderHome(animate = true) {

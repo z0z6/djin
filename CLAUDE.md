@@ -9,6 +9,7 @@
   - `djinNew` na karcie ucznia → wzorcowe dokumenty tworzy opakowane `go()` w `aiOnly('ipet')` (`bridges.js`) przy otwarciu ucznia, bez AI.
   - `szablony.js` – `SOURCES`, `LABEL_SOURCE`, `analyze` → `compose` → `fill`, `leaks`. Szablon nie może zawierać danych ucznia z dokumentu źródłowego (test). W `myTemplates` nowe szablony mają `kind: 'szablon'`, `scope`, `tables`; wpisy bez `kind` to dawne wzory (`docx-fields.js`, `viewOwnFill`).
   - `test/fixtures/wzory` – tylko zmyślone osoby; w e2e przez `DJIN_TEST_DIR` (`window.__F(nazwa)`).
+- Komplet dla kilku uczniów: `viewBatch()`/`batchRun()` w `wzory/renderer/app.js` + IPC `files:saveAll`. Kafelek ma `desktop: true` (na Androidzie ukryty – nie ma zapisu do folderu). Obsługuje szablony `kind: 'szablon'` (także `scope: 'group'` – jeden plik), dawne wzory i wzory urzędowe; własne są pierwsze, treść i układ się nie zmieniają.
 - Prywatność: okna bez sieci (blokada żądań w sesjach), AI tylko przez proces główny i strażnika (`wzory/main/guard.js` + `ai:run` Asystenta IPET).
 - Przed pushem: `npm test` i `xvfb-run -a npm run test:e2e`. Komunikaty commitów po polsku.
 - Świadome zmiany w kopiach modułów (Djin): `kszof-*/main/ai/providers.js` (effectiveTier) i `kszof-*/main/accounts.js` (withPlan) – Claude domyślnie w planie darmowym. Przy aktualizacji modułu z repo źródłowego zachowaj te dwie linie (komentarz „Djin:”).

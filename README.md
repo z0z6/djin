@@ -18,7 +18,7 @@ Całość jest opakowana w baśniową oprawę: okładka z dżinem zapraszającym
 |---|---|---|
 | **skanu / zdjęcia orzeczenia** | IPET · WOPFU · Ocena wstępna (9 obszarów ICF) | Asystent IPET – lokalny OCR, pseudonimizacja, agent AI |
 | **kwestionariusza KSzOF** (przełącznik *Pion B / Wychowanie fizyczne*) | Informacja do WOPFU · Ocena śródroczna · Ocena roczna | KSzOF-B albo KSzOF-WF – obserwacja w terminach, profil, generator opisu |
-| **innych dokumentów** | Wzory urzędowe · Moje szablony · Z dokumentu źródłowego | Wzory (nowy moduł Djina) |
+| **innych dokumentów** | Wzory urzędowe · Moje szablony · Z dokumentu źródłowego · Komplet dla kilku uczniów | Wzory (nowy moduł Djina) |
 
 Pod kolumnami są skróty: *Dodaj uczniów z dokumentów*, *Moi uczniowie*, *Oceny z kwestionariusza*, *Pusty kwestionariusz*, *Konto AI* i *Ustawienia Djina*.
 Kafelek otwiera moduł **od razu we właściwym miejscu**. Kafelek *Ocena roczna* tworzy nową ocenę opisową z rodzajem „roczna”. Kafelek *IPET* otwiera odczyt orzeczenia, a po zapisaniu ucznia od razu pokazuje jego IPET.
@@ -60,6 +60,7 @@ Moduły działają **bez zmian w kodzie** (`src/modules/<id>/` to kopie `src/` z
 - **Z dokumentu źródłowego** – dodajesz opinię lub orzeczenie PPP, poprzedni IPET, notatki albo zdjęcia, a Djin przygotowuje wybrany dokument: wzór z biblioteki albo dokument zespołu (WOPFU, IPET, ocenę ICF, ocenę efektywności, wskazówki dla rodziców).
   - **Z AI** (konto połączone w Asystencie IPET): do AI trafia tylko tekst po pseudonimizacji. Sprawdzają go dwa strażniki – Wzorów (dane wybranego ucznia, szkoła, dyrektor) i Asystenta IPET (dane wszystkich uczniów). Wysyłka jest widoczna w zakładce *Prywatność*.
   - **Bez AI**: Djin dobiera do sekcji pasujące zdania z dokumentu, a nauczyciel je redaguje.
+- **Komplet dla kilku uczniów** (na komputerze) – zaznaczasz własne szablony i wzory urzędowe oraz uczniów, a Djin wpisuje dane i zapisuje wszystkie pliki Word do jednego folderu, z podfolderem dla każdego ucznia. Wspólne pola (np. termin spotkania) wpisujesz raz. Na końcu dostajesz listę miejsc do uzupełnienia. Treści i układu szablonów Djin nie zmienia.
 - **Uczniowie** – lista łączy uczniów z orzeczeń, z dokumentów i z ocen KSzOF. Ucznia można też wpisać ręcznie.
 
 ![Wzór: zawiadomienie o spotkaniu zespołu](docs/zrzuty/5-wzor-zawiadomienie.png)

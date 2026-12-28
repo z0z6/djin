@@ -159,6 +159,26 @@ function setup(ctx) {
       try { fs.unlinkSync(tmp); } catch (_) { /* już usunięty */ }
     }
   });
+  // Komplet dokumentów: jeden folder, osobny podfolder dla każdego ucznia. files: [{ folder, name, base64 } | { folder, name, source: { id }, values }]
+  handle('files:saveAll', async ({ files }) => {
+    if (!Array.isArray(files) || !files.length) throw new Error('Zaznacz co najmniej jeden dokument i ucznia.');
+    let base = process.env.DJIN_EXPORT_DIR;
+    if (!base) {
+      const r = await dialog.showOpenDialog(win(), { title: 'Gdzie zapisać komplet dokumentów?', buttonLabel: 'Zapisz tutaj', defaultPath: lastDir || require('electron').app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] });
+      if (r.canceled || !r.filePaths[0]) return null;
+      base = lastDir = r.filePaths[0];
+    }
+    const d = new Date(); const dir = path.join(base, `Dokumenty ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+    let saved = 0; const errors = [];
+    for (const f of files) {
+      try {
+        const buf = f.source ? await fillDocx(tplBuffer(store.data.myTemplates.find((x) => x.id === f.source.id) || {}), f.values || {}) : Buffer.from(f.base64, 'base64');
+        const sub = path.join(dir, safeName(f.folder)); fs.mkdirSync(sub, { recursive: true });
+        fs.writeFileSync(path.join(sub, safeName(f.name).replace(/\.docx$/i, '') + '.docx'), buf); saved++;
+      } catch (e) { errors.push(`${f.folder} – ${f.name}: ${e.code === 'EBUSY' || e.code === 'EPERM' ? 'plik jest otwarty w Wordzie' : e.message}`); }
+    }
+    return { path: dir, saved, errors };
+  });
   handle('file:save', async ({ name, base64 }) => saveBuffer(name, Buffer.from(base64, 'base64')));
 
   // AI: strażnik z danymi ucznia → Asystent IPET (konto AI, strażnik wszystkich uczniów, dziennik wysyłek)
