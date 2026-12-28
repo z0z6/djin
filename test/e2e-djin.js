@@ -55,6 +55,12 @@ const steps = [
   ['s-popraw.json', 'wzory', "(async () => { go('own'); await editOwn(state.myTemplates[0]); const n = state.ownEdit.fields.length; document.getElementById('own-save').click(); for (let i = 0; i < 50 && state.view !== 'own'; i++) await new Promise((r) => setTimeout(r, 100)); await openDraft(state.drafts.find((d) => d.kind === 'szablon').id); return JSON.stringify({ n, after: state.myTemplates[0].fields.length, count: state.myTemplates.length, view: state.view }); })()", 0],
   ['s-zdjecie.json', 'wzory', "(async () => { openOwnNew(__F('informacja-zdjecie.jpg')); document.getElementById('own-run').click(); for (let i = 0; i < 240 && !state.ownEdit; i++) await new Promise((r) => setTimeout(r, 500)); const E = state.ownEdit; return JSON.stringify({ name: E.name, sources: E.fields.map((f) => f.source).filter(Boolean), tables: E.tables.length, text: E.parts.length }); })()", 0],
   ['s-dawny.json', 'wzory', "(async () => { state.ownEdit = null; const b = await DocxExport.build({ title: 'Dawny wzór', school: '', sections: [{ key: 'a', content: 'Imię i nazwisko ucznia: ..........\\nKlasa: ..........' }] }); await api.saveOwnTemplate({ name: 'Dawny wzór', base64: b, fields: [{ label: 'x' }] }); await loadState(); go('own'); const card = !!document.querySelector('[data-own]'); await useOwnTemplate(state.myTemplates.find((t) => t.name === 'Dawny wzór')); return JSON.stringify({ card, fields: state.own.fields.length, table: !!document.querySelector('.tbl.fields') }); })()", 0],
+  // komplet: szablon z druku, dawny wzór i wzór urzędowy dla dwojga uczniów
+  ['k-tile', 'shell', tile(9), 2000],
+  ['k-komplet.json', 'wzory', `(async () => { const view = state.view; const docs = batchDocs(); const sz = docs.find((d) => d.own && d.own.kind === 'szablon'), dw = docs.find((d) => d.title === 'Dawny wzór');
+    for (const d of [sz, dw, docs.find((x) => x.id === 'tpl:kopia_potwierdzenie')]) await batchToggle(d, true);
+    state.pool.filter((s) => ['Zawada', 'Sikora'].includes(s.personal.nazwisko)).forEach((s) => B.who.add(s.key)); rerender(); const label = document.getElementById('batch-run').textContent;
+    const r = await batchRun(); return JSON.stringify({ view, first: !!docs[0].own, label, saved: r.saved, errors: r.errors, path: r.path, sz: sz.title }); })()`, 700],
   // dodani uczniowie w Asystencie IPET (wzorcowe dokumenty bez AI) i w kartotece KSzOF
   ['u-ipet', 'shell', "window.openTask({ module: 'ipet', title: 'Moi uczniowie', group: 'Uczniowie', start: { action: 'students' } }); true", 2000],
   ['u-ipet2', 'ipet', "go('student', { studentId: state.students.find((s) => s.personal.nazwisko === 'Nowakowski').id, tab: 'docs' }); true", 2000],
@@ -105,4 +111,14 @@ check('szablon z dokumentu Word (.doc): pola, zapis, dokument innego ucznia, DOC
 check('szablon: ponowna edycja nie gubi pól, dokument otwiera się z listy', () => { const s = read('s-popraw.json'); assert(s.n === s.after && s.count === 1 && s.view === 'ownDoc', JSON.stringify(s)); });
 check('szablon ze zdjęcia: układ, tabela i pola ucznia', () => { const s = read('s-zdjecie.json'); assert(/Informacja nauczyciela/i.test(s.name) && s.tables === 1, JSON.stringify(s)); for (const x of ['person.fullName', 'person.birthDate', 'person.klass', 'person.kind', 'doc.date']) assert(s.sources.includes(x), x); });
 check('wzory zapisane w starszej wersji Djina nadal działają', () => { const s = read('s-dawny.json'); assert(s.card && s.fields >= 2 && s.table, JSON.stringify(s)); });
-console.log(`\n${ok} zaliczonych · zrzuty: ${shots}`);
+check('komplet dla kilku uczniów: szablon z druku, dawny wzór i wzór urzędowy, folder dla każdego', () => {
+  const k = read('k-komplet.json'); assert(k.view === 'batch' && k.first && /6 dokument/.test(k.label), JSON.stringify(k)); assert.strictEqual(k.errors.length, 0, k.errors.join()); assert.strictEqual(k.saved, 6);
+  for (const n of ['Hanna Zawada', 'Leon Sikora']) assert.strictEqual(fs.readdirSync(path.join(k.path, n)).length, 3, n);
+});
+(async () => {
+  const k = read('k-komplet.json'); const JSZip = require('jszip');
+  const text = async (n, t) => (await (await JSZip.loadAsync(fs.readFileSync(path.join(k.path, n, `${t} – ${n}.docx`)))).file('word/document.xml').async('string')).replace(/<[^>]+>/g, '');
+  const a = await text('Hanna Zawada', k.sz), b = await text('Leon Sikora', k.sz), c = await text('Leon Sikora', 'Dawny wzór');
+  check('komplet: w każdym pliku są dane właściwego ucznia', () => { assert(a.includes('Hanna Zawada') && !/Sikora|Nowakowsk|\{\{/.test(a), a.slice(0, 300)); assert(b.includes('Leon Sikora') && !/Zawada|Nowakowsk|\{\{/.test(b), b.slice(0, 300)); assert(c.includes('Leon Sikora'), c.slice(0, 200)); });
+  console.log(`\n${ok} zaliczonych · zrzuty: ${shots}`);
+})().catch((e) => { console.log(e); process.exitCode = 1; });

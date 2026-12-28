@@ -21,9 +21,9 @@ const fullName = (p) => [p && p.imie, p && p.nazwisko].filter(Boolean).join(' ')
 function schoolYear() { const d = new Date(); const y = d.getMonth() >= 8 ? d.getFullYear() : d.getFullYear() - 1; return `${y}/${y + 1}`; }
 
 // wartości ucznia i szkoły dla znaczników {{…}}
-function studentValues() {
+function studentValues(student = state.student) {
   const s = state.settings || {};
-  const st = state.student ? { personal: state.student.personal } : { personal: {} };
+  const st = student ? { personal: student.personal } : { personal: {} };
   const v = PRIV.valuesFor(st, { szkola: s.szkola, rokSzkolny: s.rokSzkolny || schoolYear(), dyrektor: s.dyrektor, miejscowosc: s.miejscowosc });
   if (s.szkola) v.SZKOLA = st.personal.szkola || s.szkola;
   return v;
@@ -55,6 +55,7 @@ window.djinStart = async (start) => {
   if (a === 'library') go('library');
   else if (a === 'own') { state.own = null; if (!state.ownEdit) go('own'); }
   else if (a === 'people') go('people');
+  else if (a === 'batch') go('batch');
   else if (a === 'source') { state.src = null; go('source'); }
   try { state.pool = await api.studentsPool(); rerender(); } catch (_) { /* ignore */ }
   return true;
@@ -63,7 +64,7 @@ window.djinStart = async (start) => {
 // ─────────── pasek boczny ───────────
 function renderSidebar() {
   const M = isMobile(); // na telefonie krótkie nazwy w dolnym pasku
-  const items = [['library', 'book', M ? 'Wzory' : 'Wzory urzędowe'], ['own', 'doc', M ? 'Szablony' : 'Moje szablony'], ['source', 'wand', M ? 'Ze źródła' : 'Z dokumentu źródłowego'], ['drafts', 'folder', M ? 'Dokumenty' : 'Moje dokumenty', state.drafts.length || null]];
+  const items = [['library', 'book', M ? 'Wzory' : 'Wzory urzędowe'], ['own', 'doc', M ? 'Szablony' : 'Moje szablony'], ['source', 'wand', M ? 'Ze źródła' : 'Z dokumentu źródłowego'], ...(api.saveAll ? [['batch', 'checkCircle', 'Komplet dla kilku uczniów']] : []), ['drafts', 'folder', M ? 'Dokumenty' : 'Moje dokumenty', state.drafts.length || null]];
   const active = (v) => state.view === v || (v === 'library' && state.view === 'fill') || (v === 'source' && state.view === 'editor') || (v === 'own' && /^own/.test(state.view));
   const item = ([v, ic, label, badge]) => h('div', { class: 'nav-item' + (active(v) ? ' active' : ''), 'data-view': v, onclick: () => go(v) }, h('span', { html: icon(ic, 17) }), h('span', { class: 'nav-label' }, label), badge ? h('span', { class: 'nav-badge muted-badge' }, badge) : null);
   document.getElementById('sidebar').replaceChildren(
@@ -81,7 +82,7 @@ function renderSidebar() {
 
 function render() {
   renderSidebar();
-  const views = { library: viewLibrary, fill: viewFill, own: viewOwn, ownNew: viewOwnNew, ownEdit: viewOwnEdit, ownDoc: viewOwnDoc, people: viewPeople, source: viewSource, editor: viewEditor, drafts: viewDrafts, settings: viewSettings };
+  const views = { library: viewLibrary, fill: viewFill, own: viewOwn, ownNew: viewOwnNew, ownEdit: viewOwnEdit, ownDoc: viewOwnDoc, people: viewPeople, source: viewSource, editor: viewEditor, batch: viewBatch, drafts: viewDrafts, settings: viewSettings };
   const el = (views[state.view] || viewLibrary)();
   el.classList.add('fade-in');
   document.getElementById('content').replaceChildren(el);
@@ -393,6 +394,76 @@ function viewEditor() {
       ...R.sections.map((s) => h('div', { class: 'card sec' },
         h('div', { class: 'card-title' }, s.title || 'Nagłówek', s.ai ? h('span', { class: 'chip purple' }, R.ai ? 'AI' : 'z dokumentu') : null),
         (() => { const ta = h('textarea', { class: 'input full ta', rows: Math.min(14, Math.max(3, String(s.content).split('\n').length + 1)), oninput: (e) => { s.content = e.target.value; } }); ta.value = s.content; return ta; })()))));
+}
+
+// ─────────── komplet: wiele dokumentów dla wielu uczniów naraz ───────────
+// Najpierw wzory opracowane w szkole („Moje szablony”), potem urzędowe. Treści wzorów Djin nie zmienia – wpisuje tylko dane.
+const B = { docs: new Set(), who: new Set(), vals: {}, fields: {}, date: '' };
+const isGroupDoc = (d) => !!(d.own && isSzablon(d.own) && d.own.scope === 'group'); // jeden dokument dla klasy lub zespołu
+const batchDocs = () => [...state.myTemplates.map((t) => ({ id: 'own:' + t.id, own: t, title: t.name, desc: isSzablon(t) && t.scope === 'group' ? 'mój szablon · dla klasy lub zespołu' : 'mój szablon' })), ...TPL.TEMPLATES.map((t) => ({ id: 'tpl:' + t.id, tpl: t, title: t.short, desc: t.desc }))];
+async function batchToggle(d, on) {
+  if (on) B.docs.add(d.id); else B.docs.delete(d.id);
+  if (on && !B.fields[d.id]) {
+    try {
+      // pola, których Djin nie zna z danych ucznia i szkoły – do wpisania raz dla wszystkich
+      // szablon z własnego druku: dane ucznia mają źródła, opisy (long) są dla każdego inne – zostają do dopisania w Wordzie
+      if (d.own && isSzablon(d.own)) B.fields[d.id] = d.own.fields.filter((f) => f.type === 'text' && !f.source).map((f) => ({ ...f, id: f.id, type: 'text' }));
+      else B.fields[d.id] = d.own ? (await api.analyzeDocx({ id: d.own.id })).fields.map((f) => ({ ...f, id: f.gid })) : (d.tpl.fields || []).map((f) => ({ ...f, id: f.key }));
+      B.vals[d.id] = d.tpl ? Object.fromEntries((d.tpl.fields || []).filter((f) => f.value || f.options).map((f) => [f.key, f.value || f.options[0]])) : {};
+    } catch (e) { B.docs.delete(d.id); errToast(e); }
+  }
+  rerender();
+}
+async function batchRun() {
+  const docs = batchDocs().filter((d) => B.docs.has(d.id)); const who = state.pool.filter((s) => B.who.has(s.key)); const files = []; const notes = [];
+  const bytes = {}; for (const d of docs) if (d.own && isSzablon(d.own)) bytes[d.id] = await ownBytes(d.own.id);
+  // szablon z własnego druku: dane ucznia i szkoły wpisują się same, puste miejsca trafiają na listę „do uzupełnienia”
+  const szablon = async (d, s, folder) => {
+    const t = d.own, x = { student: s ? { key: s.key, personal: s.personal, codes: s.codes || [] } : null, date: B.date || DOK.szablony.today(), from: '', to: '', data: {} };
+    DOK.szablony.refresh(x, t, ownCtx(x));
+    for (const [id, v] of Object.entries(B.vals[d.id] || {})) if (String(v).trim()) x.data[id] = { text: v, auto: false };
+    const lack = t.fields.filter((f) => (f.type === 'text' || f.type === 'long') && (f.inflected || !String((x.data[f.id] || {}).text || '').trim())).map((f) => f.label);
+    if (lack.length) notes.push(`${folder} – ${t.name}: ${lack.slice(0, 4).join(', ')}${lack.length > 4 ? ` i ${lack.length - 4} więcej` : ''}`);
+    files.push({ folder, name: s ? `${t.name} – ${folder}` : t.name, base64: ownB64(await DOK.docx.save(await ownFilled({ d: x, t, bytes: bytes[d.id] }))) });
+  };
+  for (const d of docs) if (isGroupDoc(d)) await szablon(d, null, 'Klasa i zespół');
+  for (const s of who) {
+    const sv = studentValues(s); const folder = fullName(s.personal);
+    for (const d of docs) {
+      if (isGroupDoc(d)) continue;
+      if (d.own && isSzablon(d.own)) { await szablon(d, s, folder); continue; }
+      const vals = B.vals[d.id] || {}; const name = `${d.title} – ${folder}`;
+      if (d.own) files.push({ folder, name, source: { id: d.own.id }, values: Object.fromEntries((B.fields[d.id] || []).map((f) => [f.gid, vals[f.gid] || (f.key && sv[f.key]) || '']).filter(([, v]) => v)) });
+      else { const doc = TPL.build(d.tpl, vals, sv); files.push({ folder, name, base64: await DocxExport.build({ title: doc.title, school: state.settings.szkola || '', sections: doc.sections }) }); }
+    }
+  }
+  const r = await api.saveAll({ files });
+  if (r) sheet({ title: r.errors.length ? 'Zapisano część dokumentów' : 'Komplet zapisany', body: h('div', null, h('p', null, `${r.saved} ${TX.plural(r.saved, 'plik', 'pliki', 'plików')} Word – każdy uczeń ma swój folder.`), r.errors.map((x) => h('p', { class: 'guard warn' }, x)), notes.length ? [h('p', null, h('b', null, 'Do uzupełnienia w Wordzie:')), h('div', { class: 'batch-notes' }, notes.map((x) => h('div', null, x)))] : null), actions: [{ label: 'Zamknij' }, { label: 'Pokaż folder', kind: 'primary', onClick: () => { api.openFile(r.path); } }] });
+  return r;
+}
+function viewBatch() {
+  const docs = batchDocs(); const on = docs.filter((d) => B.docs.has(d.id)); const people = state.pool.filter((s) => B.who.has(s.key)).length; const n = on.reduce((a, d) => a + (isGroupDoc(d) ? 1 : people), 0);
+  const known = studentValues(state.pool.find((s) => B.who.has(s.key)) || null);
+  const todo = (d) => (B.fields[d.id] || []).filter((f) => (d.own && !isSzablon(d.own) ? !(f.key && (known[f.key] || /^(UCZEN|IMIE|NAZWISKO|PESEL|ADRES|KLASA|RODZICE|DATA_URODZENIA|MIEJSCE_URODZENIA|NR_ORZECZENIA|DATA_ORZECZENIA|PORADNIA|OKRES)$/.test(f.key))) : true));
+  const input = (d, f) => {
+    const v = B.vals[d.id][f.id] || ''; const set = (e) => { B.vals[d.id][f.id] = e.target.value; };
+    if (f.type === 'select') return select(f.options.map((o) => ({ value: o, label: o.length > 70 ? o.slice(0, 68) + '…' : o })), v, (x) => { B.vals[d.id][f.id] = x; }, { class: 'input full' });
+    const el = f.type === 'textarea' || f.type === 'rows' ? h('textarea', { class: 'input full ta', rows: 3, placeholder: f.placeholder || '', oninput: set }) : h('input', { class: 'input full', type: ['date', 'time'].includes(f.type) ? f.type : 'text', placeholder: f.placeholder || 'puste = zostaje miejsce do wpisania', oninput: set });
+    el.value = v; return el;
+  };
+  const check = (label, small, checked, fn, id) => h('label', { class: 'batch-row' }, h('input', { type: 'checkbox', checked, 'data-batch': id, onchange: (e) => fn(e.target.checked) }), h('span', null, h('b', null, label), small ? h('small', null, small) : null));
+  return h('div', null,
+    toolbar('Komplet dla kilku uczniów', h('button', { class: 'btn primary', id: 'batch-run', disabled: !n, onclick: (e) => busy(e.currentTarget, () => batchRun().catch(errToast), 'Przygotowuję…') }, iconEl('download', 13), n ? `Przygotuj ${n} ${TX.plural(n, 'dokument', 'dokumenty', 'dokumentów')}` : 'Zaznacz dokumenty i uczniów')),
+    h('div', { class: 'page wide' },
+      h('p', { class: 'lead' }, 'Zaznacz dokumenty i uczniów. Djin wpisze ich dane i zapisze wszystko do jednego folderu.'),
+      h('div', { class: 'batch-grid' },
+        h('div', { class: 'card' }, h('div', { class: 'card-title' }, '1. Dokumenty'), docs.map((d) => check(d.title, d.desc, B.docs.has(d.id), (v) => batchToggle(d, v), d.id)), h('button', { class: 'btn sm', style: { marginTop: '10px' }, onclick: () => openOwnNew() }, iconEl('plus', 13), 'Dodaj szablon z druku')),
+        h('div', { class: 'card' }, h('div', { class: 'card-title' }, '2. Uczniowie', h('div', { class: 'spacer' }), state.pool.length ? h('button', { class: 'btn sm', onclick: () => { if (B.who.size < state.pool.length) state.pool.forEach((s) => B.who.add(s.key)); else B.who.clear(); rerender(); } }, B.who.size < state.pool.length ? 'Zaznacz wszystkich' : 'Odznacz wszystkich') : null),
+          state.pool.length ? state.pool.map((s) => check(fullName(s.personal), s.personal.klasa ? 'klasa ' + s.personal.klasa : s.source, B.who.has(s.key), (v) => { if (v) B.who.add(s.key); else B.who.delete(s.key); rerender(); }, s.key)) : h('p', { class: 'muted small' }, 'Nie ma jeszcze uczniów. Najszybciej dodasz ich z dokumentów, które już masz.'),
+          h('button', { class: 'btn sm', style: { marginTop: '10px', marginRight: '8px' }, onclick: () => go('people') }, iconEl('scan', 13), 'Z dokumentów'),
+          h('button', { class: 'btn sm', style: { marginTop: '10px' }, onclick: () => manualStudent() }, iconEl('plus', 13), 'Wpisz ucznia'))),
+      on.some((d) => d.own && isSzablon(d.own)) ? h('div', { class: 'card' }, h('div', { class: 'field batch-date' }, h('label', null, 'Data dokumentów'), (() => { const i = h('input', { class: 'input', type: 'date', onchange: (e) => { B.date = e.target.value; } }); i.value = B.date || DOK.szablony.today(); return i; })())) : null,
+      on.some((d) => todo(d).length) ? h('div', { class: 'card' }, h('div', { class: 'card-title' }, '3. Wspólne dla wszystkich (opcjonalnie)'), h('p', { class: 'muted small' }, 'Wpisz tylko to, co jest jednakowe u wszystkich zaznaczonych uczniów, np. datę spotkania. Resztę dopiszesz w Wordzie.'), on.filter((d) => todo(d).length).map((d) => h('div', { class: 'batch-doc' }, h('h3', null, d.title), h('div', { class: 'form-2' }, todo(d).map((f) => h('div', { class: 'field' }, h('label', null, f.label), input(d, f))))))) : null));
 }
 
 // ─────────── moje dokumenty ───────────
