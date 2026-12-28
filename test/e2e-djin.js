@@ -39,9 +39,30 @@ const steps = [
   ['hub-run-b.json', 'kszof-b', "api.testAi ? api.testAi('deepseek').then(() => JSON.stringify({ routed: false }), (e) => JSON.stringify({ routed: /OpenRouter/.test(e.message), msg: e.message })) : JSON.stringify({ routed: 'n/a' })", 0],
   ['hub-none.json', 'shell', "djin.aiCenter.use('none').then(() => '{}')", 0],
   ['t-wzory', 'shell', tile(6), 3000],
-  ['wz-doc', 'wzory', "state.student = { key: 'x', personal: { imie: 'Ala', nazwisko: 'Testowa', klasa: 'II a' } }; openTemplate('kopia_potwierdzenie'); exportDocx(currentDoc(), 'test').then(() => true)", 1500]
+  ['wz-doc', 'wzory', "state.student = { key: 'x', personal: { imie: 'Ala', nazwisko: 'Testowa', klasa: 'II a' } }; openTemplate('kopia_potwierdzenie'); exportDocx(currentDoc(), 'test').then(() => true)", 1500],
+  // uczniowie z dokumentów: Word, stary Word, wykaz klasy i zdjęcie orzeczenia (OCR)
+  ['u-dodaj', 'shell', "document.querySelector('.tb-home').click(); new Promise(r => setTimeout(() => { document.querySelectorAll('.more-btn')[0].click(); r(true); }, 500))", 1500],
+  ['u-tabela', 'wzory', "intakeAdd(['informacja-1.docx', 'informacja-2.docx', 'wykaz.docx', 'orzeczenie-zdjecie.jpg'].map(__F)).then(() => true)", 800],
+  ['u-tabela.json', 'wzory', "JSON.stringify({ view: state.view, files: state.intake.files.map((x) => x.status), rows: state.intake.rows.map((r) => [r.v.lastName, r.v.firstName, r.v.birthDate, r.v.klasa, r.v.codes.join('+'), r.files.length, r.extra.pesel]) })", 0],
+  ['u-zapis', 'wzory', "document.getElementById('intake-save').click(); true", 2500],
+  ['u-pool.json', 'wzory', "document.querySelector('.sheet-overlay .icon-btn').click(); JSON.stringify(state.pool.map((s) => [s.personal.nazwisko, s.source, (s.codes || []).length]))", 0],
+  // szablon z dokumentu → dokument innego ucznia → Word i PDF → poprawka szablonu
+  ['s-nowy', 'wzory', "go('own'); openOwnNew(__F('informacja-1.doc')); document.getElementById('own-run').click(); true", 2500],
+  ['s-szkic.json', 'wzory', "JSON.stringify({ view: state.view, name: state.ownEdit.name, fields: state.ownEdit.fields.length, auto: state.ownEdit.fields.filter((f) => f.source).length, chips: document.querySelectorAll('.own-paper .fchip').length })", 0],
+  ['s-zapis', 'wzory', "document.getElementById('own-save').click(); true", 1800],
+  ['s-utworz', 'wzory', "document.querySelector('[data-own] .btn.primary').click(); [...document.querySelectorAll('.own-people input')].find((i) => /Zawada/.test(i.parentElement.textContent)).click(); [...document.querySelectorAll('.sheet-overlay .btn.primary')].pop().click(); true", 1800],
+  ['s-doc.json', 'wzory', "(async () => { const a = await ownExport('docx'), b = await ownExport('pdf'); return JSON.stringify({ docx: a.path, pdf: b.path, live: document.getElementById('own-live').textContent, drafts: state.drafts.filter((d) => d.kind === 'szablon').length }); })()", 0],
+  ['s-popraw.json', 'wzory', "(async () => { go('own'); await editOwn(state.myTemplates[0]); const n = state.ownEdit.fields.length; document.getElementById('own-save').click(); for (let i = 0; i < 50 && state.view !== 'own'; i++) await new Promise((r) => setTimeout(r, 100)); await openDraft(state.drafts.find((d) => d.kind === 'szablon').id); return JSON.stringify({ n, after: state.myTemplates[0].fields.length, count: state.myTemplates.length, view: state.view }); })()", 0],
+  ['s-zdjecie.json', 'wzory', "(async () => { openOwnNew(__F('informacja-zdjecie.jpg')); document.getElementById('own-run').click(); for (let i = 0; i < 240 && !state.ownEdit; i++) await new Promise((r) => setTimeout(r, 500)); const E = state.ownEdit; return JSON.stringify({ name: E.name, sources: E.fields.map((f) => f.source).filter(Boolean), tables: E.tables.length, text: E.parts.length }); })()", 0],
+  ['s-dawny.json', 'wzory', "(async () => { state.ownEdit = null; const b = await DocxExport.build({ title: 'Dawny wzór', school: '', sections: [{ key: 'a', content: 'Imię i nazwisko ucznia: ..........\\nKlasa: ..........' }] }); await api.saveOwnTemplate({ name: 'Dawny wzór', base64: b, fields: [{ label: 'x' }] }); await loadState(); go('own'); const card = !!document.querySelector('[data-own]'); await useOwnTemplate(state.myTemplates.find((t) => t.name === 'Dawny wzór')); return JSON.stringify({ card, fields: state.own.fields.length, table: !!document.querySelector('.tbl.fields') }); })()", 0],
+  // dodani uczniowie w Asystencie IPET (wzorcowe dokumenty bez AI) i w kartotece KSzOF
+  ['u-ipet', 'shell', "window.openTask({ module: 'ipet', title: 'Moi uczniowie', group: 'Uczniowie', start: { action: 'students' } }); true", 2000],
+  ['u-ipet2', 'ipet', "go('student', { studentId: state.students.find((s) => s.personal.nazwisko === 'Nowakowski').id, tab: 'docs' }); true", 2000],
+  ['u-ipet.json', 'ipet', "JSON.stringify(state.students.map((s) => ({ n: s.personal.nazwisko, docs: Object.keys(s.documents || {}).length, scans: s.scans.length, agent: !!s.agent, anon: s.anonText || '' })))", 0],
+  ['u-kszof', 'shell', tile(5), 2500],
+  ['u-kszof.json', 'kszof-b', "JSON.stringify(state.people.map((p) => [p.lastName, p.firstName, p.gender, p.birthDate]))", 0]
 ];
-const env = { ...process.env, DJIN_NO_CAPTURE: process.env.DJIN_E2E_SHOTS ? '' : '1', DJIN_DATA_DIR: data, DJIN_SHOTS: shots, DJIN_EXPORT_DIR: exp, DJIN_STEPS: steps.map(([n, t, js, ms]) => `${n}@${t}=${enc(js)}=${ms}`).join(',') };
+const env = { ...process.env, DJIN_NO_CAPTURE: process.env.DJIN_E2E_SHOTS ? '' : '1', DJIN_DATA_DIR: data, DJIN_SHOTS: shots, DJIN_EXPORT_DIR: exp, DJIN_TEST_DIR: path.join(__dirname, 'fixtures', 'wzory'), DJIN_STEPS: steps.map(([n, t, js, ms]) => `${n}@${t}=${enc(js)}=${ms}`).join(',') };
 const r = spawnSync(electron, [path.join(__dirname, '..'), '--no-sandbox', '--disable-gpu'], { env, encoding: 'utf8', timeout: Number(process.env.DJIN_E2E_TIMEOUT) || 300000 });
 if (r.status !== 0) console.log(`Electron: kod ${r.status}${r.error ? ' – ' + r.error.message : ''}\n${(r.stdout || '').slice(-3000)}\n${(r.stderr || '').split('\n').filter((l) => !/dbus|Fontconfig|gvt1/.test(l)).slice(-40).join('\n')}`);
 
@@ -64,4 +85,24 @@ check('Centrum AI: wybrany DeepSeek obowiązuje we wszystkich modułach', () => 
 check('Centrum AI: zadanie Asystenta IPET trafia do DeepSeek (OpenRouter)', () => { const r = read('hub-run.json'); assert(r.routed, JSON.stringify(r)); });
 check('Centrum AI: test DeepSeek w KSzOF-B też idzie przez OpenRouter', () => { const r = read('hub-run-b.json'); assert(r.routed === true, JSON.stringify(r)); });
 check('Wzory: zapis DOCX', () => assert(fs.readdirSync(exp).some((f) => f.endsWith('.docx')), 'brak pliku w ' + exp));
+check('uczniowie z dokumentów: tabela z Worda, wykazu klasy i zdjęcia orzeczenia', () => {
+  const r = read('u-tabela.json'); assert.strictEqual(r.view, 'people'); assert(r.files.every((x) => x === 'ok'), r.files.join());
+  assert.deepStrictEqual(r.rows, [['Nowakowski', 'Jakub', '2014-09-03', 'V b', 'NI_UMIARKOWANY+AUTYZM+SPRZEZONE', 2, '14290301233'], ['Zawada', 'Hanna', '2016-11-21', 'III a', 'NI_LEKKI+SLABOSLYSZACY+SPRZEZONE', 1, ''], ['Wróbel', 'Oliwia', '2013-02-12', 'VI', 'AUTYZM', 1, ''], ['Sikora', 'Leon', '2013-06-30', 'VI', 'NI_ZNACZNY', 1, '']]);
+});
+check('zapisani uczniowie są w Wzorach, Asystencie IPET i kartotece KSzOF', () => {
+  assert.deepStrictEqual(read('u-pool.json').filter((x) => x[1] === 'Asystent IPET').map((x) => x[0]).sort(), ['Nowakowski', 'Sikora', 'Wróbel', 'Zawada']);
+  assert.deepStrictEqual(read('u-kszof.json').map((x) => x.join(' ')), ['Nowakowski Jakub m 2014-09-03', 'Sikora Leon m 2013-06-30', 'Wróbel Oliwia k 2013-02-12', 'Zawada Hanna k 2016-11-21']);
+});
+check('Asystent IPET: wzorcowe dokumenty przy otwarciu ucznia, skan dołączony, AI nie ruszyła, treść bez danych', () => {
+  const j = read('u-ipet.json').find((s) => s.n === 'Nowakowski'); assert(j.docs >= 3 && j.scans === 1 && !j.agent, JSON.stringify({ ...j, anon: '' }));
+  assert(j.anon.length > 200 && !/Jakub|Kuba|Nowakowsk|14290301233/.test(j.anon), j.anon.slice(0, 300));
+});
+check('szablon z dokumentu Word (.doc): pola, zapis, dokument innego ucznia, DOCX i PDF', () => {
+  const s = read('s-szkic.json'); assert(s.view === 'ownEdit' && s.fields >= 15 && s.auto >= 11 && s.chips >= s.fields, JSON.stringify(s));
+  const d = read('s-doc.json'); assert(fs.statSync(d.docx).size > 3000 && fs.readFileSync(d.pdf).subarray(0, 4).toString() === '%PDF', JSON.stringify(d));
+  assert(/Hanna Zawada/.test(d.live) && /III a/.test(d.live) && !/Jakub|Nowakowsk/.test(d.live), d.live.slice(0, 300)); assert.strictEqual(d.drafts, 1);
+});
+check('szablon: ponowna edycja nie gubi pól, dokument otwiera się z listy', () => { const s = read('s-popraw.json'); assert(s.n === s.after && s.count === 1 && s.view === 'ownDoc', JSON.stringify(s)); });
+check('szablon ze zdjęcia: układ, tabela i pola ucznia', () => { const s = read('s-zdjecie.json'); assert(/Informacja nauczyciela/i.test(s.name) && s.tables === 1, JSON.stringify(s)); for (const x of ['person.fullName', 'person.birthDate', 'person.klass', 'person.kind', 'doc.date']) assert(s.sources.includes(x), x); });
+check('wzory zapisane w starszej wersji Djina nadal działają', () => { const s = read('s-dawny.json'); assert(s.card && s.fields >= 2 && s.table, JSON.stringify(s)); });
 console.log(`\n${ok} zaliczonych · zrzuty: ${shots}`);

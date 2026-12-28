@@ -25,6 +25,7 @@ function kszof(start) {
     switch (start.action) {
       case 'refresh':
         await loadSettings();
+        if (typeof api.listPeople === 'function') state.people = await api.listPeople(); // uczniowie dodani z dokumentów
         if (state.view === 'editor') renderSidebar(); else render();
         return true;
       case 'list':
@@ -135,6 +136,12 @@ function aiOnly(id) {
     new MutationObserver((list) => { for (const m of list) { if (m.type === 'characterData') fixText(m.target); else for (const n of m.addedNodes) { if (n.nodeType === 3) fixText(n); else if (n.nodeType === 1) fix(n); } } })
       .observe(document.body, { childList: true, subtree: true, characterData: true });
     await __wait(() => typeof go === 'function' && typeof state === 'object' && state);
+    // uczeń dodany z dokumentów (moduł Wzory): wzorcowe wersje dokumentów powstają przy pierwszym otwarciu, bez AI
+    const drafts = () => {
+      if (typeof Agent !== 'object' || state.view !== 'student') return;
+      const st = (state.students || []).find((x) => x.id === state.studentId);
+      if (st && st.djinNew) { st.djinNew = false; Agent.update(st.id, (x) => { delete x.djinNew; Agent.ensureDrafts(x); }).then(() => render()); }
+    };
     const orig = go;
     go = function (view, ...rest) {
       if (view === 'settings' && state.settingsTab === 'ai' && !window.__djinAiPanel) {
@@ -143,8 +150,11 @@ function aiOnly(id) {
         return undefined;
       }
       if (view !== 'settings' && window.__djinAiPanel) { window.__djinAiPanel = false; document.body.classList.remove('djin-ai-panel'); }
-      return orig.call(this, view, ...rest);
+      const out = orig.call(this, view, ...rest);
+      drafts();
+      return out;
     };
+    drafts();
     if (state.view === 'settings' && state.settingsTab === 'ai' && !window.__djinAiPanel) { state.settingsTab = '${first}'; render(); }
     fix(document.body);
     return true;

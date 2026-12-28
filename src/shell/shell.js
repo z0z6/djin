@@ -33,10 +33,10 @@ const GROUPS = [
   },
   {
     id: 'wzory', title: 'Wzory i inne dokumenty', icon: 'books', module: 'wzory', acc: ['#d9622b', '#f59e3d', 'rgba(217, 98, 43, .08)', 'rgba(217, 98, 43, .28)'],
-    sub: 'Wzory na podstawie przepisów i materiałów MEN, ORE i kuratoriów – albo Twój własny wzór.',
+    sub: 'Wzory na podstawie przepisów i materiałów MEN, ORE i kuratoriów – albo Twój własny szablon.',
     tiles: [
       { id: 'lib', title: 'Wzory urzędowe', icon: 'books', desc: 'Zawiadomienia, protokoły, informacje dla rodziców i poradni', start: { action: 'library' } },
-      { id: 'own', title: 'Mój wzór', icon: 'stamp', desc: 'Wczytaj wzór ze szkoły lub kuratorium – Djin go wypełni', start: { action: 'own' } },
+      { id: 'own', title: 'Moje szablony', icon: 'stamp', desc: 'Zrób szablon z druku, którego używasz – Word, skan, zdjęcie', start: { action: 'own' } },
       { id: 'source', title: 'Z dokumentu źródłowego', icon: 'flask', desc: 'Opinia PPP, poprzedni IPET, notatki → nowy dokument', start: { action: 'source' } }
     ]
   }
@@ -49,6 +49,7 @@ const PIONS = [
 const pionDef = () => PIONS.find((p) => p.id === S.pion) || PIONS[0];
 
 const MORE = [
+  { id: 'intake', acc: '#1f8a4c', icon: 'users', label: 'Dodaj uczniów z dokumentów', hint: 'skany, zdjęcia, Word', run: () => openTask({ module: 'wzory', title: 'Uczniowie z dokumentów', group: 'Uczniowie', start: { action: 'people' } }) },
   { id: 'students', acc: '#6d4fe0', icon: 'users', label: 'Moi uczniowie', hint: 'orzeczenia i dokumenty', run: () => openTask({ module: 'ipet', title: 'Moi uczniowie', group: 'Uczniowie', start: { action: 'students' } }) },
   { id: 'oceny', acc: '#0b8f83', icon: 'clipboard', label: 'Oceny z kwestionariusza', hint: () => pionDef().label, run: () => openTask({ module: pionDef().module, title: 'Oceny uczniów', group: 'KSzOF · ' + pionDef().label, start: { action: 'list' } }) },
   { id: 'blank', acc: '#2f7be0', icon: 'sheet', label: 'Pusty kwestionariusz', hint: 'do druku', run: () => openTask({ module: pionDef().module, title: 'Kwestionariusz do druku', group: 'KSzOF · ' + pionDef().label, start: { action: 'forms' } }) },

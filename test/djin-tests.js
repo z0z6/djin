@@ -198,6 +198,7 @@ test('Claude startuje w planie darmowym (KSzOF): Claude Code nie jest używany b
 });
 
 (async () => {
+  await require('./dok-tests.js')(test);
   for (const [name, fn] of tests) {
     try { await fn(); passed++; console.log('  ✓ ' + name); } catch (e) { failed++; console.log('  ✗ ' + name + '\n    ' + (e.stack || e).toString().split('\n').slice(0, 3).join('\n    ')); }
   }

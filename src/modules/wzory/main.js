@@ -2,14 +2,14 @@
 // Moduł „Wzory” Djina (proces główny): biblioteka wzorów MEN/ORE/kuratoriów, własne wzory DOCX
 // i dokumenty źródłowe. Zapytania AI idą przez Asystenta IPET (ten sam strażnik prywatności
 // i dziennik wysyłek) – wcześniej sprawdza je też strażnik Wzorów z danymi wybranego ucznia.
-const { dialog, shell } = require('electron');
+const { dialog, shell, BrowserWindow } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const guard = require('./main/guard');
 const { analyzeDocx, fillDocx, docxText } = require('./main/docx-fields');
 
-const DEFAULT = { version: 1, settings: { szkola: '', dyrektor: '', miejscowosc: '', rokSzkolny: '' }, myTemplates: [], drafts: [], students: [] };
+const DEFAULT = { version: 1, settings: { szkola: '', dyrektor: '', miejscowosc: '', rokSzkolny: '', autor: '' }, myTemplates: [], drafts: [], students: [] };
 
 class WzoryStore {
   constructor(dir) {
@@ -43,17 +43,17 @@ function setup(ctx) {
   async function saveBuffer(name, buffer, ext = 'docx') {
     if (process.env.DJIN_EXPORT_DIR) {
       fs.mkdirSync(process.env.DJIN_EXPORT_DIR, { recursive: true });
-      const p = path.join(process.env.DJIN_EXPORT_DIR, safeName(name).replace(/\.docx$/i, '') + '.' + ext);
+      const p = path.join(process.env.DJIN_EXPORT_DIR, safeName(name).replace(/\.(docx|pdf)$/i, '') + '.' + ext);
       fs.writeFileSync(p, buffer);
       return { path: p };
     }
     const r = await dialog.showSaveDialog(win(), {
-      title: 'Zapisz dokument', defaultPath: path.join(lastDir || require('electron').app.getPath('documents'), safeName(name).replace(/\.docx$/i, '') + '.' + ext),
-      filters: [{ name: 'Dokument Word', extensions: ['docx'] }]
+      title: 'Zapisz dokument', defaultPath: path.join(lastDir || require('electron').app.getPath('documents'), safeName(name).replace(/\.(docx|pdf)$/i, '') + '.' + ext),
+      filters: [ext === 'pdf' ? { name: 'Dokument PDF', extensions: ['pdf'] } : { name: 'Dokument Word', extensions: ['docx'] }]
     });
     if (r.canceled || !r.filePath) return null;
     try { fs.writeFileSync(r.filePath, buffer); } catch (e) {
-      if (e.code === 'EBUSY' || e.code === 'EPERM') throw new Error('Nie można zapisać pliku – zamknij go w Wordzie i spróbuj ponownie.');
+      if (e.code === 'EBUSY' || e.code === 'EPERM') throw new Error('Nie można zapisać pliku – zamknij go w innym programie i spróbuj ponownie.');
       throw e;
     }
     lastDir = path.dirname(r.filePath);
@@ -75,6 +75,19 @@ function setup(ctx) {
     store.data.students = [st, ...store.data.students.filter((x) => x.key !== st.key)];
     store.save();
     return st;
+  });
+
+  // uczniowie z dokumentów (okno odczytało je lokalnie) → Asystent IPET + kartoteki KSzOF
+  handle('students:import', async (list) => {
+    const r = await ctx.importStudents(list, store.data.students);
+    // wpisani wcześniej ręcznie w Wzorach są teraz w Asystencie IPET – zostaje jeden wpis
+    const moved = r.moved || {};
+    if (Object.keys(moved).length) {
+      store.data.students = store.data.students.filter((x) => !moved[x.key]);
+      for (const d of store.data.drafts) if (moved[d.studentKey]) d.studentKey = moved[d.studentKey];
+      store.save();
+    }
+    return { added: r.added, updated: r.updated, keys: r.keys };
   });
 
   // dokumenty robocze (wypełnione wzory i dokumenty ze źródeł)
@@ -102,15 +115,24 @@ function setup(ctx) {
   const tplBuffer = (t) => (t.id ? fs.readFileSync(path.join(store.templatesDir, path.basename(t.file))) : Buffer.from(t.base64, 'base64'));
   handle('docx:analyze', async (src) => analyzeDocx(src.id ? tplBuffer(store.data.myTemplates.find((x) => x.id === src.id) || {}) : Buffer.from(src.base64, 'base64')));
   handle('docx:text', async (base64) => docxText(Buffer.from(base64, 'base64')));
-  handle('template:saveOwn', async ({ name, base64, fields }) => {
+  // kind: 'szablon' – szablon z edytora (scope, tables); id – poprawiany szablon (nowy plik, stary usuwany po zapisie)
+  handle('template:saveOwn', async ({ id: cur, name, base64, fields, kind, scope, tables }) => {
     fs.mkdirSync(store.templatesDir, { recursive: true });
-    const id = uid();
-    const file = id + '.docx';
+    const old = cur ? store.data.myTemplates.find((x) => x.id === cur) : null;
+    const id = old ? old.id : uid();
+    const file = old ? `${id}-${uid()}.docx` : id + '.docx';
     fs.writeFileSync(path.join(store.templatesDir, file), Buffer.from(base64, 'base64'));
-    const t = { id, name: name || 'Mój wzór', file, fields: fields || [], createdAt: new Date().toISOString() };
-    store.data.myTemplates = [t, ...store.data.myTemplates];
+    const t = { id, name: name || 'Mój wzór', file, fields: fields || [], createdAt: old ? old.createdAt : new Date().toISOString() };
+    if (kind) Object.assign(t, { kind, scope: scope || 'participant', tables: tables || [] });
+    store.data.myTemplates = [t, ...store.data.myTemplates.filter((x) => x.id !== id)];
     store.save();
+    if (old && old.file !== file) { try { fs.unlinkSync(path.join(store.templatesDir, path.basename(old.file))); } catch (_) { /* brak pliku */ } }
     return t;
+  });
+  handle('template:file', (id) => {
+    const t = store.data.myTemplates.find((x) => x.id === id);
+    if (!t) throw new Error('Nie znaleziono szablonu – mógł zostać usunięty.');
+    try { return tplBuffer(t).toString('base64'); } catch (_) { throw new Error(`Brakuje pliku szablonu „${t.name}” w folderze danych.`); }
   });
   handle('template:deleteOwn', (id) => {
     const t = store.data.myTemplates.find((x) => x.id === id);
@@ -122,6 +144,20 @@ function setup(ctx) {
   handle('docx:fill', async ({ source, values, name }) => {
     const buf = source.id ? tplBuffer(store.data.myTemplates.find((x) => x.id === source.id) || {}) : Buffer.from(source.base64, 'base64');
     return saveBuffer(name, await fillDocx(buf, values || {}));
+  });
+  // PDF z podglądu szablonu: ukryte okno bez skryptów i bez sieci
+  handle('file:savePdf', async ({ name, html }) => {
+    const tmp = path.join(require('electron').app.getPath('temp'), `djin-${uid()}.html`);
+    const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false, partition: 'djin-druk' } });
+    try {
+      fs.writeFileSync(tmp, html, { mode: 0o600 });
+      w.webContents.session.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|data):/i.test(d.url) }));
+      await w.loadFile(tmp);
+      return await saveBuffer(name, await w.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true }), 'pdf');
+    } finally {
+      if (!w.isDestroyed()) w.destroy();
+      try { fs.unlinkSync(tmp); } catch (_) { /* już usunięty */ }
+    }
   });
   handle('file:save', async ({ name, base64 }) => saveBuffer(name, Buffer.from(base64, 'base64')));
 
