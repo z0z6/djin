@@ -1,5 +1,5 @@
 'use strict';
-/* global UI, icon, IPET, WZORY, OCR, DocxExport, api */
+/* global UI, icon, IPET, WZORY, DOK, Layout, DocxExport, api, viewPeople, viewOwn, viewOwnNew, viewOwnEdit, viewOwnDoc, openOwnDraft, openOwnNew, isTextFile, bytesOf, b64File, isMobile */
 // Moduł „Wzory” Djina: biblioteka wzorów (MEN / ORE / kuratoria), własny wzór, dokument źródłowy.
 const { h, iconEl, toast, sheet, select, spinner, busy } = UI;
 const { privacy: PRIV, catalog: CAT, prompts: PR, text: TX } = IPET;
@@ -9,7 +9,8 @@ const EX = WZORY.extract;
 const state = {
   view: 'library', settings: {}, myTemplates: [], drafts: [], pool: [], student: null,
   tplId: null, values: {}, draftId: null,
-  own: null, // { name, ext, source: {base64}|{id}, fields, values, text, saveAsMine }
+  own: null, // wzór zapisany w starszej wersji Djina: { name, source: {id}, fields, values, text }
+  intake: null, ownNew: null, ownEdit: null, ownDoc: null, // uczniowie z dokumentów i szablony (lib/dok/ekran-*.js)
   src: null, // { files: [], text, target, sections, ai }
   ai: { ok: false }
 };
@@ -31,9 +32,7 @@ function studentValues() {
 // ─────────── start ───────────
 async function init() {
   await loadState();
-  for (const [id, kind] of [['file-template', 'template'], ['file-source', 'source']]) {
-    document.getElementById(id).addEventListener('change', (e) => { const f = [...e.target.files]; e.target.value = ''; if (kind === 'template') loadTemplateFile(f[0]); else addSourceFiles(f); });
-  }
+  document.getElementById('file-source').addEventListener('change', (e) => { const f = [...e.target.files]; e.target.value = ''; addSourceFiles(f); });
   document.addEventListener('dragover', (e) => e.preventDefault());
   document.addEventListener('drop', (e) => e.preventDefault());
   document.getElementById('content').addEventListener('scroll', (e) => e.target.classList.toggle('scrolled', e.target.scrollTop > 4));
@@ -47,14 +46,15 @@ async function loadState() {
   try { state.pool = await api.studentsPool(); } catch (_) { state.pool = []; }
 }
 
-function go(view) { state.view = view; render(); document.getElementById('content').scrollTop = 0; }
+function go(view) { if (view !== 'ownDoc') state.ownDoc = null; state.view = view; render(); document.getElementById('content').scrollTop = 0; }
 function rerender() { const c = document.getElementById('content'); const y = c.scrollTop; render(); c.scrollTop = y; }
 
 // wywołanie z kafelka Djina
 window.djinStart = async (start) => {
   const a = start && start.action;
   if (a === 'library') go('library');
-  else if (a === 'own') { state.own = null; go('own'); }
+  else if (a === 'own') { state.own = null; if (!state.ownEdit) go('own'); }
+  else if (a === 'people') go('people');
   else if (a === 'source') { state.src = null; go('source'); }
   try { state.pool = await api.studentsPool(); rerender(); } catch (_) { /* ignore */ }
   return true;
@@ -62,13 +62,17 @@ window.djinStart = async (start) => {
 
 // ─────────── pasek boczny ───────────
 function renderSidebar() {
-  const items = [['library', 'book', 'Wzory urzędowe'], ['own', 'doc', 'Mój wzór'], ['source', 'wand', 'Z dokumentu źródłowego'], ['drafts', 'folder', 'Moje dokumenty', state.drafts.length || null]];
-  const active = (v) => state.view === v || (v === 'library' && state.view === 'fill') || (v === 'source' && state.view === 'editor');
+  const M = isMobile(); // na telefonie krótkie nazwy w dolnym pasku
+  const items = [['library', 'book', M ? 'Wzory' : 'Wzory urzędowe'], ['own', 'doc', M ? 'Szablony' : 'Moje szablony'], ['source', 'wand', M ? 'Ze źródła' : 'Z dokumentu źródłowego'], ['drafts', 'folder', M ? 'Dokumenty' : 'Moje dokumenty', state.drafts.length || null]];
+  const active = (v) => state.view === v || (v === 'library' && state.view === 'fill') || (v === 'source' && state.view === 'editor') || (v === 'own' && /^own/.test(state.view));
+  const item = ([v, ic, label, badge]) => h('div', { class: 'nav-item' + (active(v) ? ' active' : ''), 'data-view': v, onclick: () => go(v) }, h('span', { html: icon(ic, 17) }), h('span', { class: 'nav-label' }, label), badge ? h('span', { class: 'nav-badge muted-badge' }, badge) : null);
   document.getElementById('sidebar').replaceChildren(
     h('div', { class: 'brand' }, h('div', { class: 'brand-logo', html: icon('book', 20) }),
       h('div', null, h('div', { class: 'brand-name' }, 'Wzory'), h('div', { class: 'brand-sub' }, 'MEN · ORE · kuratoria'))),
     h('div', { class: 'nav-section' }, 'Dokumenty'),
-    ...items.map(([v, ic, label, badge]) => h('div', { class: 'nav-item' + (active(v) ? ' active' : ''), onclick: () => go(v) }, h('span', { html: icon(ic, 17) }), h('span', { class: 'nav-label' }, label), badge ? h('span', { class: 'nav-badge muted-badge' }, badge) : null)),
+...items.map(item),
+    h('div', { class: 'nav-section' }, 'Uczniowie'),
+    item(['people', 'people', M ? 'Uczniowie' : 'Uczniowie z dokumentów']),
     h('div', { class: 'nav-section' }, 'Moduł'),
     h('div', { class: 'nav-item' + (state.view === 'settings' ? ' active' : ''), onclick: () => go('settings') }, h('span', { html: icon('school', 17) }), h('span', { class: 'nav-label' }, 'Dane szkoły')),
     h('div', { class: 'sidebar-spacer' }),
@@ -77,7 +81,7 @@ function renderSidebar() {
 
 function render() {
   renderSidebar();
-  const views = { library: viewLibrary, fill: viewFill, own: viewOwn, source: viewSource, editor: viewEditor, drafts: viewDrafts, settings: viewSettings };
+  const views = { library: viewLibrary, fill: viewFill, own: viewOwn, ownNew: viewOwnNew, ownEdit: viewOwnEdit, ownDoc: viewOwnDoc, people: viewPeople, source: viewSource, editor: viewEditor, drafts: viewDrafts, settings: viewSettings };
   const el = (views[state.view] || viewLibrary)();
   el.classList.add('fade-in');
   document.getElementById('content').replaceChildren(el);
@@ -92,7 +96,7 @@ function studentCard(onChange) {
   const pick = select(opts, st ? st.key : '', (v) => { state.student = state.pool.find((s) => s.key === v) || null; if (onChange) onChange(); rerender(); }, { class: 'input full' });
   return h('div', { class: 'card' },
     h('div', { class: 'card-title' }, iconEl('person', 16), 'Uczeń', h('div', { class: 'spacer' }), h('span', { class: 'chip green' }, iconEl('lock', 11), ' tylko na tym komputerze')),
-    h('div', { class: 'student-row' }, pick, h('button', { class: 'btn', onclick: () => manualStudent(onChange) }, iconEl('plus', 13), 'Wpisz ręcznie')),
+    h('div', { class: 'student-row' }, pick, h('button', { class: 'btn', title: 'Dodaj uczniów z orzeczeń, opinii, ocen i wykazów, które już masz', onclick: () => go('people') }, iconEl('scan', 13), 'Z dokumentów'), h('button', { class: 'btn', onclick: () => manualStudent(onChange) }, iconEl('plus', 13), 'Wpisz ręcznie')),
     st ? h('div', { class: 'student-info muted small' },
       [['Data urodzenia', TX.formatDate(st.personal.dataUrodzenia)], ['Klasa', st.personal.klasa], ['Orzeczenie', st.personal.nrOrzeczenia], ['Rodzice', st.personal.rodzice]].filter(([, v]) => v).map(([k, v]) => h('span', null, `${k}: `, h('b', null, v))))
       : h('p', { class: 'muted small', style: { margin: '8px 0 0' } }, 'Uczniowie z orzeczeń (Asystent IPET) i z kwestionariuszy KSzOF są tu od razu. Dane ucznia wypełnią pola dokumentu.'));
@@ -204,58 +208,11 @@ function viewFill() {
         h('div', { class: 'preview-col' }, h('div', { class: 'preview-head muted small' }, iconEl('eye', 13), ' Podgląd – miejsca „……” uzupełnisz w Wordzie albo tutaj'), h('div', { id: 'preview' }, paper(currentDoc()))))));
 }
 
-// ─────────── własny wzór ───────────
-function viewOwn() {
-  const O = state.own;
-  if (O) return viewOwnFill();
-  const pickBtn = h('button', { class: 'btn primary lg', onclick: () => document.getElementById('file-template').click() }, iconEl('upload', 15), 'Wczytaj wzór');
-  const dz = h('div', { class: 'dropzone', onclick: () => document.getElementById('file-template').click() },
-    h('div', { class: 'dz-ic', html: icon('doc', 30) }),
-    h('h2', null, 'Upuść tu wzór ze szkoły lub kuratorium'),
-    h('p', { class: 'muted' }, 'Word (.docx) – Djin zachowa układ i wypełni pola. PDF lub skan – Djin odczyta tekst i przygotuje dokument w uproszczonym układzie.'),
-    h('div', { class: 'dz-actions' }, pickBtn));
-  dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('over'); });
-  dz.addEventListener('dragleave', () => dz.classList.remove('over'));
-  dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('over'); loadTemplateFile(e.dataTransfer.files[0]); });
-  return h('div', null,
-    toolbar('Mój wzór'),
-    h('div', { class: 'page' },
-      dz,
-      h('div', { class: 'tips muted small' }, iconEl('info', 13), ' Pola rozpoznawane automatycznie: znaczniki {{UCZEN}}, [[klasa]], «data» oraz etykiety z kropkami lub podkreśleniami, np. „Imię i nazwisko ucznia: ……………”, a także tabele „etykieta | pusta komórka”.'),
-      state.myTemplates.length ? h('section', { class: 'cat' }, h('div', { class: 'cat-head' }, h('h2', null, 'Moje zapisane wzory')),
-        h('div', { class: 'tpl-grid' }, state.myTemplates.map((t) => h('div', { class: 'tpl-card static' },
-          h('span', { class: 'tpl-ic', style: { background: 'var(--accent)' }, html: icon('doc', 18) }),
-          h('span', { class: 'tpl-txt' }, h('b', null, t.name), h('small', null, `${(t.fields || []).length} pól · ${new Date(t.createdAt).toLocaleDateString('pl-PL')}`)),
-          h('button', { class: 'btn sm primary', onclick: () => useOwnTemplate(t) }, 'Użyj'),
-          h('button', { class: 'icon-btn', title: 'Usuń', onclick: async () => { await api.deleteOwnTemplate(t.id); await loadState(); rerender(); }, html: icon('trash', 15) }))))) : null));
-}
-
-const b64ToBytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-async function fileToBase64(file) { const buf = new Uint8Array(await file.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000)); return btoa(s); }
-
-async function loadTemplateFile(file) {
-  if (!file) return;
-  const ext = (file.name.split('.').pop() || '').toLowerCase();
-  try {
-    if (ext === 'docx') {
-      const base64 = await fileToBase64(file);
-      const a = await api.analyzeDocx({ base64 });
-      state.own = { name: file.name.replace(/\.docx$/i, ''), ext, source: { base64 }, fields: a.fields, text: a.text, values: {}, saveAsMine: true };
-    } else {
-      state.own = { name: file.name.replace(/\.[^.]+$/, ''), ext, reading: true, values: {}, fields: [] };
-      go('own');
-      const text = await readText(file, (p) => { const el = document.getElementById('own-progress'); if (el) el.textContent = p; });
-      state.own = { ...state.own, reading: false, text, fields: textFields(text) };
-    }
-    prefillOwn();
-    go('own');
-  } catch (e) { errToast(e); state.own = null; go('own'); }
-}
-
+// ─────────── wzory zapisane w starszej wersji (pola w pliku DOCX) – nowe szablony: lib/dok/ekran-szablony.js ───────────
 async function useOwnTemplate(t) {
   try {
     const a = await api.analyzeDocx({ id: t.id });
-    state.own = { name: t.name, ext: 'docx', source: { id: t.id }, fields: a.fields, text: a.text, values: {}, saveAsMine: false, saved: true };
+    state.own = { name: t.name, source: { id: t.id }, fields: a.fields, text: a.text, values: {} };
     prefillOwn();
     go('own');
   } catch (e) { errToast(e); }
@@ -266,44 +223,18 @@ function prefillOwn() {
   for (const f of state.own.fields) if (f.key && sv[f.key] && !state.own.values[f.gid]) state.own.values[f.gid] = sv[f.key];
 }
 
-// pola w tekście (PDF / skan): etykieta + kropki
-function textFields(text) {
-  const out = [];
-  const seen = new Set();
-  const re = /([A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż][A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż0-9 ()/,\-–]{1,60}?)\s*:?\s*((?:[._…]\s?){4,}|_{3,})/g;
-  for (const m of String(text).matchAll(re)) {
-    const label = m[1].trim();
-    const key = keyFor(label);
-    const gid = key ? 'k:' + key : 'l:' + label.toLowerCase();
-    if (seen.has(gid)) continue;
-    seen.add(gid);
-    out.push({ gid, label, key, count: 1, kinds: ['dots'] });
-  }
-  return out;
-}
-const KEYS = [[/imi\S* i nazwisk/i, 'UCZEN'], [/urodzeni/i, 'DATA_URODZENIA'], [/pesel/i, 'PESEL'], [/orzeczeni\S* (nr|numer)|(nr|numer) orzecz/i, 'NR_ORZECZENIA'], [/rok szkolny/i, 'ROK_SZKOLNY'], [/^klasa|oddzia/i, 'KLASA'], [/wychowawc/i, 'WYCHOWAWCA'], [/szko[lł]/i, 'SZKOLA'], [/rodzic|opiekun/i, 'RODZICE'], [/adres/i, 'ADRES'], [/poradni/i, 'PORADNIA'], [/^data$|^dnia$/i, 'DATA']];
-const keyFor = (label) => { for (const [re, k] of KEYS) if (re.test(label.trim())) return k; return null; };
-
 function viewOwnFill() {
   const O = state.own;
-  if (O.reading) return h('div', null, toolbar('Mój wzór'), h('div', { class: 'page' }, h('div', { class: 'card analyzing' }, spinner(18), h('b', null, ' Odczytuję wzór na tym komputerze…'), h('div', { id: 'own-progress', class: 'muted small' }, ''))));
-  const isDocx = O.ext === 'docx';
   const rows = O.fields.map((f) => h('tr', null,
     h('td', null, h('b', null, f.label), f.count > 1 ? h('span', { class: 'chip' }, `${f.count}×`) : null, f.key ? h('span', { class: 'chip green' }, 'dane ucznia') : null),
     h('td', null, (() => { const i = h('input', { class: 'input full', placeholder: 'wpisz wartość', oninput: (e) => { O.values[f.gid] = e.target.value; } }); i.value = O.values[f.gid] || ''; return i; })())));
   const fillBtn = async (btn) => busy(btn, async () => {
-    if (isDocx) {
-      if (O.saveAsMine && !O.saved) { const t = await api.saveOwnTemplate({ name: O.name, base64: O.source.base64, fields: O.fields }); O.saved = true; O.source = { id: t.id }; state.myTemplates = [t, ...state.myTemplates]; }
-      const r = await api.fillDocx({ source: O.source, values: O.values, name: docName(O.name) });
-      if (r) toast('Zapisano: ' + r.path, 'success', 6000);
-    } else {
-      const doc = { title: O.name, sections: [{ key: 'tresc', content: fillTextTemplate(O.text, O.fields, O.values) }] };
-      await exportDocx(doc, docName(O.name));
-    }
+    const r = await api.fillDocx({ source: O.source, values: O.values, name: docName(O.name) });
+    if (r) toast('Zapisano: ' + r.path, 'success', 6000);
   }, 'Wypełniam…');
   return h('div', null,
     toolbar(O.name,
-      h('button', { class: 'btn', onclick: () => { state.own = null; go('own'); } }, iconEl('chevronL', 13), 'Inny wzór'),
+      h('button', { class: 'btn', onclick: () => { state.own = null; go('own'); } }, iconEl('chevronL', 13), 'Moje szablony'),
       h('button', { class: 'btn primary', onclick: (e) => fillBtn(e.currentTarget) }, iconEl('download', 13), 'Wypełnij i zapisz DOCX')),
     h('div', { class: 'page wide' },
       h('div', { class: 'fill-grid' },
@@ -311,64 +242,20 @@ function viewOwnFill() {
           studentCard(() => { prefillOwn(); }),
           h('div', { class: 'card' },
             h('div', { class: 'card-title' }, iconEl('edit', 16), `Pola we wzorze (${O.fields.length})`),
-            O.fields.length ? h('table', { class: 'tbl fields' }, h('tbody', null, rows)) : h('p', { class: 'muted small' }, 'Nie znalazłem pól do wypełnienia. Dopisz we wzorze znaczniki, np. {{UCZEN}}, {{KLASA}}, albo etykiety z kropkami.'),
-            isDocx && !O.saved ? h('label', { class: 'check-row small' }, h('input', { type: 'checkbox', checked: O.saveAsMine, onchange: (e) => { O.saveAsMine = e.target.checked; } }), ' Zapisz ten wzór w „Moich wzorach”') : null,
-            !isDocx ? h('p', { class: 'muted xsmall' }, 'Wzór z PDF lub skanu: dokument powstanie w uproszczonym układzie (tekst bez oryginalnej grafiki).') : null)),
+            O.fields.length ? h('table', { class: 'tbl fields' }, h('tbody', null, rows)) : h('p', { class: 'muted small' }, 'Nie znalazłem pól do wypełnienia. Dopisz we wzorze znaczniki, np. {{UCZEN}}, {{KLASA}}, albo etykiety z kropkami.'))),
         h('div', { class: 'preview-col' }, h('div', { class: 'preview-head muted small' }, iconEl('eye', 13), ' Tekst wzoru'), h('pre', { class: 'paper mono' }, O.text || '')))));
 }
 
-function fillTextTemplate(text, fields, values) {
-  const re = /([A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż][A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż0-9 ()/,\-–]{1,60}?)(\s*:?\s*)((?:[._…]\s?){4,}|_{3,})/g;
-  return String(text).replace(re, (m, label, sep, dots) => {
-    const key = keyFor(label.trim());
-    const gid = key ? 'k:' + key : 'l:' + label.trim().toLowerCase();
-    const v = values[gid];
-    return v ? `${label}${sep}${v} ` : m;
-  });
-}
-
-// ─────────── odczyt plików (lokalnie): PDF z tekstem, PDF skan, obraz, DOCX, TXT ───────────
-let pdfjs = null;
-async function pdfText(file) {
-  if (!pdfjs) {
-    pdfjs = await import(new URL('vendor/pdfjs/pdf.min.js', location.href).href);
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.js', location.href).href;
-  }
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  const pages = [];
-  for (let i = 1; i <= doc.numPages; i++) {
-    const tc = await (await doc.getPage(i)).getTextContent();
-    let line = '', lastY = null;
-    const lines = [];
-    for (const it of tc.items) {
-      const y = it.transform ? Math.round(it.transform[5]) : 0;
-      if (lastY != null && Math.abs(y - lastY) > 3) { lines.push(line.trim()); line = ''; }
-      line += it.str + (it.hasEOL ? '\n' : '');
-      lastY = y;
-    }
-    lines.push(line.trim());
-    pages.push(lines.filter(Boolean).join('\n'));
-  }
-  return pages.join('\n\n');
-}
-
+// ─────────── odczyt plików (lokalnie): Word, LibreOffice, RTF, tekst, PDF, skany i zdjęcia ───────────
 async function readText(file, onProgress) {
-  const ext = (file.name.split('.').pop() || '').toLowerCase();
-  if (ext === 'txt') return file.text();
-  if (ext === 'docx') return api.docxText(await fileToBase64(file));
-  if (ext === 'pdf') {
-    onProgress && onProgress('Czytam tekst PDF…');
-    const t = await pdfText(file).catch(() => '');
-    if (t.replace(/\s/g, '').length > 80) return t;
-  }
-  // skan lub zdjęcie → OCR (Tesseract, język polski) na tym komputerze
-  const pages = await OCR.fileToPages(file);
-  const out = [];
-  for (let i = 0; i < pages.length; i++) {
-    onProgress && onProgress(`OCR: strona ${i + 1} z ${pages.length}…`);
-    out.push(await OCR.recognize(pages[i], (p) => onProgress && onProgress(`OCR: strona ${i + 1} z ${pages.length} – ${Math.round(p * 100)}%`)));
-  }
-  return out.join('\n\n');
+  const { readers: READ } = DOK;
+  const pct = (p) => onProgress && onProgress(`Rozpoznaję tekst – ${Math.round(p * 100)}%`);
+  if (!isTextFile(file)) return READ.textOf((await Layout.readFile(file, { onProgress: pct })).blocks);
+  const r = await READ.readDocument(file.name, await bytesOf(file));
+  let text = READ.textOf(r.blocks);
+  // skan wklejony do Worda
+  if (text.trim().length < 100) for (const im of r.images || []) text += '\n' + READ.textOf((await Layout.readFile(b64File(im), { onProgress: pct })).blocks);
+  return text;
 }
 
 // ─────────── dokument źródłowy ───────────
@@ -426,7 +313,7 @@ function viewSource() {
   const dz = h('div', { class: 'dropzone compact', onclick: () => document.getElementById('file-source').click() },
     h('div', { class: 'dz-ic', html: icon('upload', 26) }),
     h('h2', null, 'Dodaj dokumenty źródłowe'),
-    h('p', { class: 'muted' }, 'Opinia lub orzeczenie PPP, poprzedni IPET lub WOPFU, notatki, obserwacje – PDF, Word, zdjęcie. Odczyt na tym komputerze.'));
+    h('p', { class: 'muted' }, 'Opinia lub orzeczenie PPP, poprzedni IPET lub WOPFU, notatki, obserwacje – PDF, Word, zdjęcie. Odczyt na tym urządzeniu.'));
   dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('over'); });
   dz.addEventListener('dragleave', () => dz.classList.remove('over'));
   dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('over'); addSourceFiles([...e.dataTransfer.files]); });
@@ -518,7 +405,7 @@ function viewDrafts() {
       state.drafts.length ? h('div', { class: 'card', style: { padding: 0, overflow: 'hidden' } }, h('table', { class: 'tbl list' },
         h('thead', null, h('tr', null, h('th', null, 'Dokument'), h('th', null, 'Uczeń'), h('th', null, 'Zmieniono'), h('th', null, ''))),
         h('tbody', null, state.drafts.map((d) => h('tr', { class: 'clickable', onclick: () => openDraft(d.id) },
-          h('td', null, h('b', null, d.title), ' ', h('span', { class: 'chip' }, d.kind === 'source' ? 'z dokumentu' : 'wzór')),
+          h('td', null, h('b', null, d.title), ' ', h('span', { class: 'chip' }, d.kind === 'source' ? 'z dokumentu' : d.kind === 'szablon' ? 'mój szablon' : 'wzór')),
           h('td', null, d.studentName || '—'),
           h('td', null, new Date(d.updatedAt).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })),
           h('td', { style: { textAlign: 'right' } }, h('button', { class: 'icon-btn', title: 'Usuń', onclick: async (e) => { e.stopPropagation(); await api.deleteDraft(d.id); await refreshDrafts(); rerender(); }, html: icon('trash', 15) }))))))) :
@@ -529,6 +416,7 @@ async function openDraft(id) {
   const d = await api.getDraft(id);
   if (!d) return;
   state.student = state.pool.find((s) => s.key === d.studentKey) || state.student;
+  if (d.kind === 'szablon') { try { await openOwnDraft(d); } catch (e) { errToast(e); } return; }
   if (d.kind === 'template') openTemplate(d.templateId, d.values, d.id);
   else { state.src = { ...newSrc(), result: d.result }; state.draftId = d.id; go('editor'); }
 }
@@ -545,7 +433,8 @@ function viewSettings() {
         f('szkola', 'Nazwa szkoły', 'np. Specjalny Ośrodek Szkolno-Wychowawczy nr 1'),
         f('dyrektor', 'Dyrektor', 'imię i nazwisko'),
         f('miejscowosc', 'Miejscowość'),
-        f('rokSzkolny', 'Rok szkolny', schoolYear()))));
+        f('rokSzkolny', 'Rok szkolny', schoolYear()),
+        f('autor', 'Twoje imię i nazwisko', 'do podpisu w Twoich szablonach'))));
 }
 
 window.addEventListener('DOMContentLoaded', () => init().catch(errToast));

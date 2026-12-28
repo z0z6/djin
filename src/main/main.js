@@ -191,7 +191,7 @@ function createWindow() {
   wzory.setup({
     view: wzoryView, getWindow: () => win, dataDir: path.join(dataRoot, 'moduly', 'wzory', 'dane'),
     invoke: (id, ch, ...args) => modules[id].invoke(ch, ...args),
-    studentsPool, openModule: (id, start) => { sendShell('djin:nav', { module: id, start }); return openModule(id, start); }
+    studentsPool, importStudents, openModule: (id, start) => { sendShell('djin:nav', { module: id, start }); return openModule(id, start); }
   });
 
   win.on('resize', layout);
@@ -275,7 +275,7 @@ async function studentsPool() {
   const out = [];
   try {
     const st = await modules.ipet.invoke('state:get');
-    for (const s of st.students || []) out.push({ source: 'Asystent IPET', key: 'ipet:' + s.id, personal: { ...s.personal }, codes: s.niepelnosprawnosci || [] });
+    for (const s of st.students || []) out.push({ source: 'Asystent IPET', key: 'ipet:' + s.id, personal: { ...s.personal }, codes: s.codes || [] });
   } catch (_) { /* moduł nie gotowy */ }
   for (const id of ['kszof-b', 'kszof-wf']) {
     const h = modules[id];
@@ -292,6 +292,22 @@ async function studentsPool() {
   // ten sam uczeń w kilku modułach – jeden wpis (pierwszeństwo: Asystent IPET)
   const seen = new Set();
   return out.filter((s) => { const k = `${s.personal.imie || ''} ${s.personal.nazwisko || ''}`.trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+}
+
+// Uczniowie z dokumentów (moduł Wzory) → Asystent IPET ze skanami i kartoteki KSzOF („Z kartoteki” w ocenie).
+// AI się nie uruchamia; wzorcowe dokumenty tworzy Asystent IPET przy otwarciu ucznia (bridges.js, djinNew).
+async function importStudents(list, manual) {
+  const UCZ = require('./../modules/wzory/renderer/lib/dok/uczniowie');
+  if (!modules.ipet || modules.ipet.loadError) throw new Error('Asystent IPET nie uruchomił się – nie mogę zapisać uczniów.');
+  const st = await modules.ipet.invoke('state:get');
+  const plan = UCZ.planImport(list, st.students || [], manual || [], { privacy: require('./../modules/ipet/renderer/lib/privacy'), settings: st.settings, newId: () => require('crypto').randomUUID() });
+  for (const { student, scans } of plan.items) {
+    for (const sc of scans) student.scans = [...(student.scans || []), await modules.ipet.invoke('scan:save', student.id, sc.name, sc.data)];
+    await modules.ipet.invoke('student:save', student);
+  }
+  modules.ipet.stale = true;
+  for (const id of ['kszof-b', 'kszof-wf']) { const h = modules[id]; if (h && h.store && h.store.mergePeople) { h.store.mergePeople(JSON.parse(JSON.stringify(plan.people))); h.stale = true; } }
+  return plan;
 }
 
 // ─────────── IPC powłoki ───────────
@@ -387,6 +403,12 @@ async function devScreenshots(dir) {
     const [head, js, delay] = step.split('=');
     const [name, target = 'shell'] = head.split('@');
     const wc = target === 'shell' ? shellView.webContents : moduleView(target) && moduleView(target).webContents;
+    // pliki testowe dla Wzorów (DJIN_TEST_DIR): window.__testFiles = { nazwa: base64 }
+    if (target === 'wzory' && wc && process.env.DJIN_TEST_DIR && !devScreenshots.files) {
+      const td = process.env.DJIN_TEST_DIR; devScreenshots.files = true;
+      const files = Object.fromEntries(fs.readdirSync(td).filter((f) => fs.statSync(path.join(td, f)).isFile()).map((f) => [f, fs.readFileSync(path.join(td, f)).toString('base64')]));
+      await wc.executeJavaScript(`window.__testFiles=${JSON.stringify(files)};window.__F=(n)=>{const b=atob(window.__testFiles[n]);const a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return new File([a],n,{type:/jpg$/.test(n)?'image/jpeg':''});};true`);
+    }
     let result;
     if (js && wc) result = await wc.executeJavaScript(decodeURIComponent(js)).catch((e) => console.error('[step]', name, e.message));
     if (/\.(docx|txt|json)$/.test(name)) { if (result) fs.writeFileSync(path.join(dir, name), /\.docx$/.test(name) ? Buffer.from(result, 'base64') : String(typeof result === 'string' ? result : JSON.stringify(result, null, 2))); continue; }

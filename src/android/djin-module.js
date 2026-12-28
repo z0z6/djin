@@ -16,6 +16,6 @@
   const raw = new URLSearchParams(location.search).get('djin');
   if (!raw) return;
   try { window.__djinStartParam = JSON.parse(raw); } catch (_) { return; }
-  const run = () => { try { if (window.__djinBridgeRun) Promise.resolve(window.__djinBridgeRun(window.__djinStartParam)).catch((e) => console.error('[djin] start', e)); } catch (e) { console.error('[djin] start', e); } };
+  const run = () => { const start = window.__djinBridgeRun || window.djinStart; /* Wzory mają własne djinStart */ try { if (start) Promise.resolve(start(window.__djinStartParam)).catch((e) => console.error('[djin] start', e)); } catch (e) { console.error('[djin] start', e); } };
   if (document.readyState === 'complete') setTimeout(run, 200); else window.addEventListener('load', () => setTimeout(run, 200));
 })();

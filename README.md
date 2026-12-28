@@ -2,7 +2,7 @@
 
 **Magiczny pomocnik od dokumentów SOSW.** Djin łączy w jednej aplikacji trzy dotychczasowe projekty:
 [Asystent IPET](https://github.com/z0z6/dokshelper), [KSzOF-B](https://github.com/z0z6/kszof-pionB) i [KSzOF-WF](https://github.com/z0z6/kszof-wf).
-Dodaje do nich bibliotekę wzorów (MEN, ORE, kuratoria), wypełnianie własnych wzorów i pisanie dokumentów na podstawie dokumentów źródłowych.
+Dodaje do nich bibliotekę wzorów (MEN, ORE, kuratoria), dodawanie uczniów z dokumentów, które już masz, szablony z Twoich druków i pisanie dokumentów na podstawie dokumentów źródłowych.
 Całość jest opakowana w baśniową oprawę: okładka z dżinem zapraszającym gestem i prosty ekran z kafelkami zadań.
 
 ![Okładka – dżin zaprasza gestem](docs/zrzuty/1-okladka.png)
@@ -18,13 +18,24 @@ Całość jest opakowana w baśniową oprawę: okładka z dżinem zapraszającym
 |---|---|---|
 | **skanu / zdjęcia orzeczenia** | IPET · WOPFU · Ocena wstępna (9 obszarów ICF) | Asystent IPET – lokalny OCR, pseudonimizacja, agent AI |
 | **kwestionariusza KSzOF** (przełącznik *Pion B / Wychowanie fizyczne*) | Informacja do WOPFU · Ocena śródroczna · Ocena roczna | KSzOF-B albo KSzOF-WF – obserwacja w terminach, profil, generator opisu |
-| **innych dokumentów** | Wzory urzędowe · Mój wzór · Z dokumentu źródłowego | Wzory (nowy moduł Djina) |
+| **innych dokumentów** | Wzory urzędowe · Moje szablony · Z dokumentu źródłowego | Wzory (nowy moduł Djina) |
 
-Pod kolumnami są skróty: *Moi uczniowie*, *Oceny z kwestionariusza*, *Pusty kwestionariusz*, *Konto AI* i *Ustawienia Djina*.
+Pod kolumnami są skróty: *Dodaj uczniów z dokumentów*, *Moi uczniowie*, *Oceny z kwestionariusza*, *Pusty kwestionariusz*, *Konto AI* i *Ustawienia Djina*.
 Kafelek otwiera moduł **od razu we właściwym miejscu**. Kafelek *Ocena roczna* tworzy nową ocenę opisową z rodzajem „roczna”. Kafelek *IPET* otwiera odczyt orzeczenia, a po zapisaniu ucznia od razu pokazuje jego IPET.
 Pasek u góry pokazuje, gdzie jesteś (np. *Z kwestionariusza KSzOF · Pion B › Ocena roczna*), i ma przycisk **Kafelki** do powrotu.
 
 ![Ekran kafelków](docs/zrzuty/2-kafelki.png)
+
+## Uczniowie z dokumentów
+
+Kafelek **Dodaj uczniów z dokumentów**: wrzucasz wiele plików naraz albo cały folder, a Djin zakłada karty uczniów.
+
+- **Pliki**: Word (.docx, .doc), LibreOffice (.odt), RTF, tekst, HTML, PDF, skany i zdjęcia (JPG, PNG…), listy i wykazy klas (Excel .xlsx, CSV, tabela w Wordzie). Zdjęcie może być zrobione pod kątem – Djin prostuje kartkę. Na telefonie zdjęcie zrobisz od razu z aplikacji.
+- **Dane**: imię i nazwisko, data urodzenia, klasa, rodzaj niepełnosprawności (ze stopniem niepełnosprawności intelektualnej), a także PESEL, rodzice, adres, wychowawca, numer i data orzeczenia, poradnia, okres.
+- **Tabela do sprawdzenia**: pliki jednego ucznia łączą się w jeden wiersz (orzeczenie ma pierwszeństwo), niepewne i brakujące dane są podświetlone, a przy każdej widać fragment dokumentu.
+- **Zapis**: uczniowie trafiają do Asystenta IPET (razem ze skanami) i do kartotek KSzOF-B i KSzOF-WF (przycisk *Z kartoteki* w ocenie). Zapis nie uruchamia AI, a wzorcowe IPET, WOPFU i pozostałe dokumenty powstają przy pierwszym otwarciu ucznia. Uczniom, którzy już są w Djinie, uzupełniają się puste pola.
+
+![Uczniowie z dokumentów](docs/zrzuty/7-uczniowie-z-dokumentow.png)
 
 ## Wszystkie funkcje dotychczasowych aplikacji
 
@@ -39,16 +50,20 @@ Moduły działają **bez zmian w kodzie** (`src/modules/<id>/` to kopie `src/` z
 
 - **Wzory urzędowe** – 9 dokumentów w 4 grupach. *Zespół i rodzice*: zawiadomienie o spotkaniu zespołu, protokół, potwierdzenie odbioru kopii WOPFU/IPET, wniosek o udział specjalisty. *Pomoc psychologiczno-pedagogiczna*: informacja o formach pomocy, notatka ze spotkania z rodzicem. *Ocena i dostosowania*: ocena efektywności pomocy, dostosowanie wymagań. *Współpraca z poradnią*: informacja o funkcjonowaniu ucznia dla PPP. Każdy wzór ma opisaną podstawę prawną i formularz tylko z polami, których Djin nie zna. Dane ucznia i szkoły wstawia sam. Podgląd na żywo, zapis do Worda.
   Przepisy nie narzucają obowiązkowych wzorów. Układ jest wzorowany na przykładowych dokumentach kuratoriów i ORE, a treść każdego wzoru zmienisz w `src/modules/wzory/renderer/lib/templates.js`.
-- **Mój wzór** – wczytujesz wzór ze szkoły lub kuratorium:
-  - **Word (.docx)**: Djin znajduje pola i wypełnia je **z zachowaniem układu** – formatowania, tabel, nagłówków i stopek. Rozpoznaje znaczniki `{{UCZEN}}`, `[[klasa]]`, `«data»`, etykiety z kropkami albo podkreśleniami („Imię i nazwisko ucznia: ……”) oraz tabele „etykieta | pusta komórka”.
-  - **PDF / skan**: tekst odczytany lokalnie, dokument w uproszczonym układzie.
-  - Wzory zapisują się w *Moich wzorach*.
+- **Moje szablony** – z druku, którego używasz, powstaje szablon. Druk może być pusty albo wypełniony.
+  - **Źródło**: Word, LibreOffice, RTF, PDF, skan albo zdjęcie. Z pliku .docx zostają czcionki, tabele, logo i stopki; ze skanu Djin odtwarza tekst, tabele, kratki i miejsca do wpisania.
+  - **Pola** Djin wyznacza sam: dane ucznia, orzeczenie, rok szkolny, półrocze, daty, dane szkoły, opisy pod nagłówkami, wiersze tabel i kratki. Drugi egzemplarz tego samego druku (opcjonalnie) pokazuje dokładnie, co się zmienia. Znaczniki `{{Imię i nazwisko}}`, `[[klasa]]`, `«data»` też działają.
+  - **Poprawki** robisz na podglądzie: zaznaczony tekst zamienia się w pole, pole w stały tekst, a tabela może mieć dowolną liczbę wierszy.
+  - **Dane dziecka z druku nie zostają w szablonie** – przed zapisem Djin ostrzega, jeśli w stałym tekście jest imię, zdrobnienie, nazwisko, PESEL, adres, rozpoznanie albo nazwisko innego ucznia.
+  - **Wypełnianie**: wybierasz jednego lub kilku uczniów, dane wpisują się same, podgląd zmienia się na bieżąco. Zapis do Worda, na komputerze także do PDF.
+  - Wzory zapisane w wersji 0.1 działają bez zmian.
 - **Z dokumentu źródłowego** – dodajesz opinię lub orzeczenie PPP, poprzedni IPET, notatki albo zdjęcia, a Djin przygotowuje wybrany dokument: wzór z biblioteki albo dokument zespołu (WOPFU, IPET, ocenę ICF, ocenę efektywności, wskazówki dla rodziców).
   - **Z AI** (konto połączone w Asystencie IPET): do AI trafia tylko tekst po pseudonimizacji. Sprawdzają go dwa strażniki – Wzorów (dane wybranego ucznia, szkoła, dyrektor) i Asystenta IPET (dane wszystkich uczniów). Wysyłka jest widoczna w zakładce *Prywatność*.
   - **Bez AI**: Djin dobiera do sekcji pasujące zdania z dokumentu, a nauczyciel je redaguje.
-- **Uczniowie** – lista łączy uczniów z orzeczeń i z ocen KSzOF. Ucznia można też wpisać ręcznie.
+- **Uczniowie** – lista łączy uczniów z orzeczeń, z dokumentów i z ocen KSzOF. Ucznia można też wpisać ręcznie.
 
 ![Wzór: zawiadomienie o spotkaniu zespołu](docs/zrzuty/5-wzor-zawiadomienie.png)
+![Szablon z dokumentu – pola zaznaczone na podglądzie](docs/zrzuty/8-szablon-z-dokumentu.png)
 ![Z dokumentu źródłowego – tekst dla AI bez danych osobowych](docs/zrzuty/6-dokument-zrodlowy.png)
 
 ## Centrum AI

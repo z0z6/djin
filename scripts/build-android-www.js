@@ -70,7 +70,7 @@ let wh = fs.readFileSync(src('modules', 'wzory', 'renderer', 'index.html'), 'utf
   .replace(/(src|href)="(app\.js|wzory\.css|lib\/)/g, '$1="wzory/$2')
   .replace(/(src|href)="ipet\//g, '$1="')
   .replace(/connect-src ([^;]*);/, 'connect-src $1 https://api.anthropic.com;');
-wh = inject(wh, '<script src="wzory/app.js"></script>', ['<script src="vendor/capacitor/capacitor.js"></script>', '<script src="vendor/jszip/jszip.min.js"></script>', '<script src="wzory/docx-fields.js"></script>', '<script src="wzory/wzory-android.js"></script>']);
+wh = inject(wh, '<script src="wzory/app.js"></script>', ['<script src="vendor/capacitor/capacitor.js"></script>', '<script src="wzory/docx-fields.js"></script>', '<script src="wzory/wzory-android.js"></script>']);
 wh = inject(wh, '</body>', ['<script src="djin-module.js"></script>']);
 fs.writeFileSync(path.join(ipetDir, 'wzory.html'), wh);
 

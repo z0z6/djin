@@ -1,9 +1,13 @@
 // Test Djina na Androidzie: www/ (scripts/build-android-www.js) w Electronie z atrapą Capacitora.
 const { app, BrowserWindow, protocol, net } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const www = path.join(__dirname, '..', '..', 'www');
 protocol.registerSchemesAsPrivileged([{ scheme: 'https', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+
+// czysta pamięć telefonu przy każdym przebiegu
+app.setPath('userData', fs.mkdtempSync(path.join(require('os').tmpdir(), 'djin-android-')));
 
 const results = [];
 const ok = (name, cond, extra) => { results.push([name, !!cond]); console.log(`${cond ? '✓' : '✗'} ${name}${extra ? ' – ' + extra : ''}`); };
@@ -91,10 +95,58 @@ app.whenReady().then(async () => {
       return { fields: a.fields.length, path: r.path, shared: !!shared, ok: txt.includes('Jan Testowy') };
     })()`);
     ok('Wzory: DOCX – pola, wypełnienie i udostępnienie', fill.fields > 0 && fill.shared && fill.ok, JSON.stringify(fill));
+    // uczniowie z dokumentów i szablony – ten sam kod co na komputerze, zapis w plikach modułów na telefonie
+    nav = loaded();
+    await js("location.href = '../../index.html'");
+    await nav;
+    await waitFor("document.querySelectorAll('.more-btn').length >= 6");
+    nav = loaded();
+    await js("document.querySelectorAll('.more-btn')[0].click()");
+    await nav;
+    ok('Wzory: zadanie z kafelka – „Dodaj uczniów z dokumentów”', await waitFor("typeof state === 'object' && state.view === 'people'"));
+    await sleep(500);
+    await shot('7-uczniowie-start');
+    const FX = path.join(__dirname, '..', 'fixtures', 'wzory');
+    await js(`window.__T = ${JSON.stringify(Object.fromEntries(['informacja-1.docx', 'informacja-2.docx', 'orzeczenie-zdjecie.jpg'].map((f) => [f, fs.readFileSync(path.join(FX, f)).toString('base64')])))}; window.__F = (n) => new File([Uint8Array.from(atob(window.__T[n]), (c) => c.charCodeAt(0))], n, { type: /jpg$/.test(n) ? 'image/jpeg' : '' }); true`);
+    const rows = await js("intakeAdd(['informacja-1.docx', 'informacja-2.docx', 'orzeczenie-zdjecie.jpg'].map(__F)).then(() => state.intake.rows.map((r) => [r.v.firstName, r.v.lastName, r.v.birthDate, r.v.codes.length, r.files.length].join(' ')))");
+    ok('Uczniowie z dokumentów: Word i zdjęcie orzeczenia (OCR na telefonie)', rows.join('|') === 'Jakub Nowakowski 2014-09-03 3 2|Hanna Zawada 2016-11-21 3 1', JSON.stringify(rows));
+    await sleep(400);
+    await shot('8-uczniowie-tabela');
+    await js("document.getElementById('intake-save').click(); true");
+    ok('Uczniowie z dokumentów: zapis', await waitFor("!!document.querySelector('.in-nexts')"));
+    const saved = await js("(() => { const g = (f) => JSON.parse(localStorage.getItem('fs:DATA:' + f)); return { ipet: Object.values(g('asystent-ipet-dane.json').students).map((s) => [s.personal.nazwisko, s.scans.length]), b: g('kszof-b-dane.json').people.length, wf: g('kszof-wf-dane.json').people.length, scan: Object.keys(localStorage).filter((k) => k.startsWith('fs:DATA:skany/')).length, pool: state.pool.length }; })()");
+    ok('Uczniowie trafiają do Asystenta IPET (ze skanem) i kartotek KSzOF', saved.ipet.some((x) => x[0] === 'Nowakowski' && x[1] === 1) && saved.b === 2 && saved.wf === 2 && saved.scan === 1 && saved.pool >= 2, JSON.stringify(saved));
+    await js("document.querySelector('.sheet-overlay .icon-btn').click(); go('own'); openOwnNew(__F('informacja-1.docx')); document.getElementById('own-run').click(); true");
+    ok('Szablon z dokumentu: edytor', await waitFor("state.view === 'ownEdit'"));
+    await sleep(500);
+    await shot('9-szablon');
+    await js("document.getElementById('own-save').click(); true");
+    ok('Szablon z dokumentu: zapis', await waitFor("state.view === 'own' && state.myTemplates.some((t) => t.kind === 'szablon')"));
+    await js("document.querySelector('[data-own] .btn.primary').click(); [...document.querySelectorAll('.own-people input')].find((i) => /Zawada/.test(i.parentElement.textContent)).click(); [...document.querySelectorAll('.sheet-overlay .btn.primary')].pop().click(); true");
+    await waitFor("state.view === 'ownDoc'");
+    await sleep(800);
+    await shot('10-dokument');
+    const own = await js("ownExport('docx').then(async (r) => { const b = localStorage.getItem('fs:CACHE:eksport/' + r.path); const t = await WZORY.docx.docxText(b); return { path: r.path, ok: t.includes('Hanna Zawada') && !t.includes('Nowakowski') }; })");
+    ok('Szablon: dokument ucznia udostępniony jako Word', own.ok, JSON.stringify(own));
+    nav = loaded();
+    await js("api.openModule('ipet', { action: 'students' })");
+    await nav;
+    await waitFor("typeof state === 'object' && Array.isArray(state.students) && state.students.length >= 2 && !!window.__djinAiOnly");
+    await sleep(800);
+    await js("go('student', { studentId: state.students.find((s) => s.personal.nazwisko === 'Nowakowski').id, tab: 'docs' }); true");
+    ok('Asystent IPET na telefonie: wzorcowe dokumenty dodanego ucznia', await waitFor("Object.keys(state.students.find((s) => s.personal.nazwisko === 'Nowakowski').documents || {}).length >= 3"));
+    nav = loaded();
+    await js("location.href = '../../index.html'");
+    await nav;
+    await waitFor("document.querySelectorAll('.tile').length >= 6");
+    nav = loaded();
+    await js("djin.open('wzory')");
+    await nav;
+    await waitFor('!!window.api && !!window.WZORY');
     const guard = await js(`api.aiRun({ system: 's', prompt: 'Uczeń Jan Testowy ma trudności.' }, { personal: { imie: 'Jan', nazwisko: 'Testowy' } }).then(() => 'wysłano', (e) => e.message)`);
     ok('Wzory: strażnik blokuje dane ucznia', /Strażnik prywatności/.test(guard), guard.slice(0, 80));
   } catch (e) { ok('wyjątek', false, e.stack); }
-  const serious = errors.filter((m) => !/favicon|Autofill|DevTools/i.test(m));
+  const serious = errors.filter((m) => !/favicon|Autofill|DevTools|Estimating resolution/i.test(m));
   ok('brak błędów w konsoli', serious.length === 0, serious.slice(0, 5).join(' | '));
   const fail = results.filter((r) => !r[1]).length;
   console.log(`${results.length - fail}/${results.length} zaliczonych`);
