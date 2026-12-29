@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('api', {
   getState: () => call('state:get'),
   setSettings: (patch) => call('settings:set', patch),
   studentsPool: () => call('students:pool'),
+  studentDocs: (personal) => call('student:docs', personal),
   saveStudent: (s) => call('student:save', s),
   importStudents: (list) => call('students:import', list),
   saveDraft: (d) => call('draft:save', d),

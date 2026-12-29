@@ -39,6 +39,11 @@ fs.writeFileSync(path.join(www, 'djin-android.js'), fs.readFileSync(src('android
 fs.copyFileSync(src('android', 'android.css'), path.join(www, 'android.css'));
 let shell = fs.readFileSync(path.join(www, 'index.html'), 'utf8');
 shell = inject(shell, '<script src="icons.js"></script>', ['<script src="vendor/capacitor.js"></script>', '<script src="djin-android.js"></script>']);
+// plik .djin szyfruje się w oknie: Argon2id to WebAssembly
+fs.copyFileSync(need(path.join(root, 'node_modules', 'hash-wasm', 'dist', 'argon2.umd.min.js')), path.join(www, 'vendor', 'argon2.js'));
+shell = inject(shell, '<script src="skarbiec.js"></script>', ['<script src="vendor/argon2.js"></script>']);
+if (!shell.includes("script-src 'self';")) throw new Error('Powłoka: zmieniona polityka CSP');
+shell = shell.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';");
 shell = shell.replace('<link rel="stylesheet" href="shell.css">', '<link rel="stylesheet" href="shell.css">\n  <link rel="stylesheet" href="android.css">');
 fs.writeFileSync(path.join(www, 'index.html'), shell);
 
@@ -66,11 +71,12 @@ const wz = path.join(ipetDir, 'wzory');
 copyDir(src('modules', 'wzory', 'renderer'), wz, (a) => path.basename(a) === 'index.html' && path.dirname(a) === src('modules', 'wzory', 'renderer'));
 fs.copyFileSync(src('modules', 'wzory', 'main', 'docx-fields.js'), path.join(wz, 'docx-fields.js'));
 fs.copyFileSync(src('android', 'wzory-android.js'), path.join(wz, 'wzory-android.js'));
+fs.copyFileSync(src('shell', 'dane.js'), path.join(wz, 'dane.js'));
 let wh = fs.readFileSync(src('modules', 'wzory', 'renderer', 'index.html'), 'utf8')
   .replace(/(src|href)="(app\.js|wzory\.css|lib\/)/g, '$1="wzory/$2')
   .replace(/(src|href)="ipet\//g, '$1="')
   .replace(/connect-src ([^;]*);/, 'connect-src $1 https://api.anthropic.com;');
-wh = inject(wh, '<script src="wzory/app.js"></script>', ['<script src="vendor/capacitor/capacitor.js"></script>', '<script src="wzory/docx-fields.js"></script>', '<script src="wzory/wzory-android.js"></script>']);
+wh = inject(wh, '<script src="wzory/app.js"></script>', ['<script src="vendor/capacitor/capacitor.js"></script>', '<script src="wzory/docx-fields.js"></script>', '<script src="wzory/dane.js"></script>', '<script src="wzory/wzory-android.js"></script>']);
 wh = inject(wh, '</body>', ['<script src="djin-module.js"></script>']);
 fs.writeFileSync(path.join(ipetDir, 'wzory.html'), wh);
 

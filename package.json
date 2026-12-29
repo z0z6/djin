@@ -1,7 +1,7 @@
 {
   "name": "djin",
   "productName": "Djin",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Djin – magiczny kombajn dokumentów SOSW: IPET, WOPFU i ocena wstępna ze skanu orzeczenia (Asystent IPET), WOPFU i oceny śródroczne/roczne z kwestionariusza KSzOF (pion B i WF), wzory MEN/ORE/kuratoriów, własne wzory i dokumenty źródłowe. Dane uczniów zostają na komputerze.",
   "main": "src/main/main.js",
   "author": "z0z6",
@@ -25,11 +25,12 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",
-    "jszip": "^3.10.2",
     "@capacitor/android": "^8.7.1",
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/preferences": "^8.0.1",
-    "@capacitor/share": "^8.0.3"
+    "@capacitor/share": "^8.0.3",
+    "hash-wasm": "^4.12.0",
+    "jszip": "^3.10.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.7.1",

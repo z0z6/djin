@@ -69,6 +69,7 @@ function setup(ctx) {
     const pool = await ctx.studentsPool();
     return [...store.data.students.map((s) => ({ ...s, source: 'Wzory' })), ...pool];
   });
+  handle('student:docs', (personal) => ctx.pupilDocs(personal)); // IPET, WOPFU i oceny KSzOF ucznia, które już są w Djinie
   handle('student:save', (s) => {
     if (!s || !s.personal || !(s.personal.imie || s.personal.nazwisko)) throw new Error('Podaj imię i nazwisko ucznia.');
     const st = { key: s.key || 'wzory:' + uid(), personal: { ...s.personal } };

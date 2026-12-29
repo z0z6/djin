@@ -9,8 +9,10 @@ const fs = require('fs');
 
 const { ModuleHost, migrateLegacy, setHub } = require('./module-host');
 const { AiHub, HUB_IDS } = require('./ai-hub');
-const { bridgeFor, aiOnly, EMBED_CSS } = require('./bridges');
+const { bridgeFor, aiOnly, embedCss } = require('./bridges');
 const { DjinStore } = require('./djin-store');
+const DANE = require('../shell/dane');
+const daneHost = require('./dane-host');
 
 const ROOT = path.join(__dirname, '..');
 const TOP = 52; // wysokość paska Djina nad modułem
@@ -60,6 +62,7 @@ let wzoryView = null;
 
 let store = null;
 let hub = null;
+let wzoryStore = null;
 
 // ─────────── synchronizacja kont AI między modułami ───────────
 // Logowanie do ChatGPT / Gemini / Claude jest wspólne dla komputera (programy CLI), ustawienia – w każdym module.
@@ -188,10 +191,10 @@ function createWindow() {
   wzoryView = compat.createView({ preload: path.join(ROOT, 'modules', 'wzory', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, partition: 'persist:wzory', spellcheck: true });
   wzoryView.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   wzoryView.webContents.on('will-navigate', (e) => e.preventDefault());
-  wzory.setup({
+  wzoryStore = wzory.setup({
     view: wzoryView, getWindow: () => win, dataDir: path.join(dataRoot, 'moduly', 'wzory', 'dane'),
     invoke: (id, ch, ...args) => modules[id].invoke(ch, ...args),
-    studentsPool, importStudents, openModule: (id, start) => { sendShell('djin:nav', { module: id, start }); return openModule(id, start); }
+    studentsPool, importStudents, pupilDocs: async (personal) => DANE.pupilDocs(await rawData(), personal || {}), openModule: (id, start) => { sendShell('djin:nav', { module: id, start }); return openModule(id, start); }
   });
 
   win.on('resize', layout);
@@ -233,11 +236,12 @@ async function showModuleView(id) {
   await h.ensureLoaded();
   const wc = h.view.webContents;
   if (first) {
-    await wc.insertCSS(EMBED_CSS);
+    await wc.insertCSS(embedCss(id));
     // wybór modelu tylko w Centrum AI: moduł zgłasza „otwórz Centrum AI” komunikatem w konsoli
-    wc.on('console-message', (e, _level, message) => {
+    if (!h.wired) wc.on('console-message', (e, _level, message) => {
       if (String((e && e.message) || message || '') === '[djin:centrum-ai]') { goHome(); sendShell('djin:open-ai', { from: id }); }
     });
+    h.wired = true; // po usunięciu albo odczytaniu danych moduł wczytuje się od nowa
     await wc.executeJavaScript(aiOnly(id)).catch((e) => console.error('[djin] ai-only', id, e.message));
   } else if (h.stale) await wc.executeJavaScript(bridgeFor(id, { action: 'refresh' })).catch(() => {});
   h.stale = false;
@@ -310,6 +314,68 @@ async function importStudents(list, manual) {
   return plan;
 }
 
+// ─────────── dane dla kafelków: „Dla kogo?” i wspólne dane szkoły (src/shell/dane.js) ───────────
+async function rawData() {
+  const raw = { wzory: wzoryStore ? wzoryStore.data.students : [] };
+  try { raw.ipet = (await modules.ipet.invoke('state:get')).students; } catch (_) { /* moduł nie gotowy */ }
+  for (const id of ['kszof-b', 'kszof-wf']) raw[id] = modules[id] && modules[id].store ? modules[id].store.data : {};
+  return raw;
+}
+async function tilesData() {
+  const raw = await rawData();
+  const presets = {};
+  for (const id of ['kszof-b', 'kszof-wf']) {
+    const h = modules[id];
+    presets[id] = h && h.store ? h.store.settings.presets.map(({ id: pid, name, fullName, version }) => ({ id: pid, name, fullName, version })) : [];
+  }
+  return { students: DANE.pupils(raw), presets, schoolYear: DANE.schoolYear() };
+}
+function schoolSettings() {
+  const out = { wzory: wzoryStore ? wzoryStore.data.settings : {} };
+  for (const h of Object.values(modules)) out[h.id] = h.store ? h.store.settings : {};
+  return out;
+}
+function setSchool(form) {
+  const p = DANE.schoolPatches(schoolSettings(), form || {});
+  for (const h of Object.values(modules)) if (p[h.id] && h.store) { h.store.updateSettings(p[h.id]); h.stale = true; }
+  if (p.wzory && wzoryStore) { Object.assign(wzoryStore.data.settings, p.wzory); wzoryStore.save(); }
+  return DANE.readSchool(schoolSettings());
+}
+
+// ─────────── usuwanie zbiorcze, Zapisz / Odczytaj (dane-host.js) ───────────
+async function flushViews() {
+  if (wzoryLoaded.p && wzoryView) await wzoryView.webContents.executeJavaScript("typeof ownFlush === 'function' ? ownFlush().then(() => true) : true").catch(() => {});
+  if (modules.ipet.loaded) await new Promise((r) => setTimeout(r, 800)); // Asystent IPET zapisuje dokument z opóźnieniem 0,7 s
+  await Promise.all(Object.values(modules).map((h) => h.flush()));
+}
+// Okna modułów zaczynają od nowa: nie zostaje w nich otwarty dokument, który mógłby nadpisać zmienione dane
+async function resetViews() {
+  goHome();
+  for (const h of Object.values(modules)) {
+    if (!h.view || !h.loadPromise) continue;
+    await h.view.webContents.loadURL('about:blank').catch(() => {});
+    h.loaded = false; h.loadPromise = null; h.stale = false;
+  }
+  if (wzoryLoaded.p) { await wzoryView.webContents.loadURL('about:blank').catch(() => {}); wzoryLoaded.p = null; }
+}
+let host = null;
+const FILTERS = [{ name: 'Dane Djina', extensions: ['djin'] }];
+const daneApi = () => host || (host = daneHost({
+  version: app.getVersion(), flush: flushViews, reset: resetViews,
+  dirs: { ...Object.fromEntries(Object.values(modules).map((h) => [h.id, h.dataDir])), wzory: path.join(dataRoot, 'moduly', 'wzory', 'dane') },
+  stores: () => ({ ...Object.fromEntries(Object.values(modules).map((h) => [h.id, h.store])), wzory: wzoryStore }),
+  askSave: async (name) => {
+    if (process.env.DJIN_VAULT_FILE) return process.env.DJIN_VAULT_FILE; // testy
+    const r = await dialog.showSaveDialog(win, { title: 'Zapisz dane do pliku', defaultPath: path.join(app.getPath('documents'), name), filters: FILTERS });
+    return r.canceled || !r.filePath ? null : /\.djin$/i.test(r.filePath) ? r.filePath : r.filePath + '.djin';
+  },
+  askOpen: async () => {
+    if (process.env.DJIN_VAULT_FILE) return process.env.DJIN_VAULT_FILE;
+    const r = await dialog.showOpenDialog(win, { title: 'Odczytaj dane z pliku', properties: ['openFile'], filters: FILTERS });
+    return r.canceled ? null : r.filePaths[0] || null;
+  }
+}));
+
 // ─────────── IPC powłoki ───────────
 function handle(channel, fn) {
   ipcMain.handle(channel, async (e, ...args) => {
@@ -324,6 +390,17 @@ function registerIpc() {
   handle('djin:setSettings', (patch) => store.update(patch));
   handle('djin:open', (id, start) => openModule(id, start));
   handle('djin:home', () => goHome());
+  handle('djin:pupils', () => tilesData());
+  handle('djin:school', () => DANE.readSchool(schoolSettings()));
+  handle('djin:data:list', () => daneApi().list());
+  handle('djin:data:preview', (sel) => daneApi().preview(sel || {}));
+  handle('djin:data:remove', (sel) => daneApi().remove(sel || {}));
+  handle('djin:vault:export', (pw) => daneApi().exportFile(pw));
+  handle('djin:vault:pick', () => daneApi().pick());
+  handle('djin:vault:open', (token, pw) => daneApi().open(token, pw));
+  handle('djin:vault:apply', (token, sel) => daneApi().apply(token, sel));
+  handle('djin:vault:cancel', (token) => daneApi().cancel(token));
+  handle('djin:setSchool', (form) => setSchool(form));
   handle('djin:ai', () => aiSummary());
   handle('djin:window', (action) => {
     if (action === 'close') { win.close(); return false; }

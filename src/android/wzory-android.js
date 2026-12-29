@@ -87,6 +87,7 @@
     getState: async () => { await load(); return { settings: data.settings, myTemplates: data.myTemplates.map(({ base64, ...t }) => t), drafts: data.drafts.map(({ id, title, studentName, templateId, kind, updatedAt }) => ({ id, title, studentName, templateId, kind, updatedAt })), students: data.students }; },
     setSettings: async (patch) => { await load(); data.settings = { ...data.settings, ...(patch || {}) }; await save(); return data.settings; },
     studentsPool: async () => { await load(); return [...data.students.map((s) => ({ ...s, source: 'Wzory' })), ...(await pool())]; },
+    studentDocs: async (personal) => { await load(); const ipet = (await readJson('asystent-ipet-dane.json')) || {}; return window.DANE.pupilDocs({ ipet: ipet.students, wzory: data.students, 'kszof-b': (await readJson('kszof-b-dane.json')) || {}, 'kszof-wf': (await readJson('kszof-wf-dane.json')) || {} }, personal || {}); },
     saveStudent: async (s) => { await load(); if (!s || !s.personal || !(s.personal.imie || s.personal.nazwisko)) throw new Error('Podaj imię i nazwisko ucznia.'); const st = { key: s.key || 'wzory:' + uid(), personal: { ...s.personal } }; data.students = [st, ...data.students.filter((x) => x.key !== st.key)]; await save(); return st; },
     importStudents: async (list) => { await load(); return importStudents(list); },
     saveDraft: async (d) => { await load(); const item = { ...d, id: d.id || uid(), updatedAt: new Date().toISOString() }; data.drafts = [item, ...data.drafts.filter((x) => x.id !== item.id)].slice(0, 200); await save(); return item; },
@@ -105,7 +106,7 @@
       await guard(`${req.system}\n${req.prompt}`, student);
       const ipetSet = ((await readJson('asystent-ipet-dane.json')) || {}).settings || {};
       const key = await apiKey();
-      if (!key) throw new Error('Brak klucza API Claude. Wklej go w Centrum AI (kafelek na ekranie Djina).');
+      if (!key) throw new Error('Brak klucza API Claude. Wklej go w Centrum AI (przycisk na górnym pasku Djina).');
       const r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },

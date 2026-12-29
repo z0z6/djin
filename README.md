@@ -12,19 +12,41 @@ Całość jest opakowana w baśniową oprawę: okładka z dżinem zapraszającym
 ## Jak to działa dla użytkownika
 
 1. **Okładka** – statyczna, fotorealistyczna okładka: dżin o lekko fioletowej skórze wyłania się z lampy i zaprasza gestem. Obok logo Djin, jedno zdanie zaproszenia i przycisk **Wypowiedz życzenie** (działa też `Enter`). Okładkę można wyłączyć („Nie pokazuj okładki przy starcie” albo *Ustawienia Djina*). Ten sam dżin jest na banerze nad kafelkami, w pasku u góry i w ikonie aplikacji. Plik: `src/shell/assets/okladka.jpg` (16:9). Bez niego Djin pokazuje złotą lampę.
-2. **Kafelki** – jedno pytanie: *„Jakie masz życzenie?”* i trzy kolumny według tego, **od czego zaczynasz**:
+2. **Rola** – przy pierwszym starcie jedno pytanie: *„Kim jesteś w ośrodku?”* i osiem dużych kafelków: wychowawca, nauczyciel WF, pedagog specjalny, psycholog, logopeda, fizjoterapeuta, terapeuta SI, koordynator zespołu. Djin pamięta wybór i pokazuje dokumenty tej roli. Rolę zmienia się w *Ustawieniach*.
+3. **Kafelki** – kolorowe, z ikoną i nazwą, w czterech grupach (opis po najechaniu):
 
-| Zaczynasz od… | Kafelki | Moduł |
+| Grupa | Kafelki | Moduł |
 |---|---|---|
-| **skanu / zdjęcia orzeczenia** | IPET · WOPFU · Ocena wstępna (9 obszarów ICF) | Asystent IPET – lokalny OCR, pseudonimizacja, agent AI |
-| **kwestionariusza KSzOF** (przełącznik *Pion B / Wychowanie fizyczne*) | Informacja do WOPFU · Ocena śródroczna · Ocena roczna | KSzOF-B albo KSzOF-WF – obserwacja w terminach, profil, generator opisu |
-| **innych dokumentów** | Wzory urzędowe · Moje szablony · Z dokumentu źródłowego · Komplet dla kilku uczniów | Wzory (nowy moduł Djina) |
+| **Uczniowie** | Dodaj uczniów · Moi uczniowie · Usuń dane | Wzory, Asystent IPET, powłoka |
+| **IPET, WOPFU i dokumenty zespołu** | IPET · WOPFU · Ocena wstępna oraz – zależnie od roli – oceny pedagoga, psychologa, logopedy, fizjoterapeuty, profil sensoryczny, programy (rewalidacja, umiejętności społeczne, AAC), wskazówki dla rodziców, ocena efektywności | Asystent IPET |
+| **Kwestionariusz KSzOF** | Informacja do WOPFU · Ocena śródroczna · Ocena roczna · Moje oceny · Pusty kwestionariusz | KSzOF-B, a u nauczyciela WF – KSzOF-WF |
+| **Inne pisma** | Wzory urzędowe · Moje szablony · Z dokumentu źródłowego · Komplet dla kilku uczniów | Wzory |
 
-Pod kolumnami są skróty: *Dodaj uczniów z dokumentów*, *Moi uczniowie*, *Oceny z kwestionariusza*, *Pusty kwestionariusz*, *Konto AI* i *Ustawienia Djina*.
-Kafelek otwiera moduł **od razu we właściwym miejscu**. Kafelek *Ocena roczna* tworzy nową ocenę opisową z rodzajem „roczna”. Kafelek *IPET* otwiera odczyt orzeczenia, a po zapisaniu ucznia od razu pokazuje jego IPET.
-Pasek u góry pokazuje, gdzie jesteś (np. *Z kwestionariusza KSzOF · Pion B › Ocena roczna*), i ma przycisk **Kafelki** do powrotu.
+   **Dostosuj kafelki** pokazuje wszystkie kafelki: kliknięcie ukrywa albo włącza kafelek dla tej roli.
 
+4. **„Dla kogo?”** – po kliknięciu dokumentu Djin pyta tylko o ucznia.
+   - IPET, WOPFU, oceny specjalistów, programy i dokumenty KSzOF mają **druki ustalone w ośrodku**: Djin nie pyta o wzór ani o układ.
+   - Jeśli uczeń ma już ten dokument, otwiera się on. Jeśli nie – powstaje z danymi ucznia (IPET i pozostałe druki zespołu w wersji wzorcowej, bez AI).
+   - Ocena KSzOF dostaje dane ucznia i arkusz jego klasy (I–III, IV–VIII, przysposabiająca do pracy). O arkusz Djin pyta tylko wtedy, gdy nie wynika on z klasy, wieku ani orzeczenia.
+   - Własny szablon jest dla pism, które ustalonego druku nie mają.
+5. **Dane szkoły** – jedno okno (nazwa, adres, dyrektor, rok szkolny, Twój podpis) wypełnia ustawienia wszystkich modułów.
+
+W module zamiast menu bocznego jest jeden rząd zakładek. Pasek u góry pokazuje dokument i ucznia (np. *Ocena roczna – Hanna Zawada*), ma przycisk **Kafelki**, stan AI i ustawienia.
+
+![Wybór roli](docs/zrzuty/9-rola.png)
 ![Ekran kafelków](docs/zrzuty/2-kafelki.png)
+![Dla kogo?](docs/zrzuty/10-dla-kogo.png)
+
+## Zapisz / Odczytaj i usuwanie danych
+
+Djin zapisuje pracę sam. Przyciski **Zapisz** i **Odczytaj** na górnym pasku (na telefonie pod kafelkami i w Ustawieniach) służą do kopii i przenoszenia danych między urządzeniami.
+
+- **Zapisz** tworzy jeden zaszyfrowany plik `.djin`: uczniowie, dokumenty zespołu, oceny KSzOF, pisma, skany, szablony i dane szkoły. Nie ma w nim kont ani kluczy AI. Szyfrowanie: Argon2id (128 MiB) i AES-256-GCM. Bez hasła pliku nie da się odczytać.
+- **Odczytaj** pyta o hasło, a potem o to, **co** wczytać i **których uczniów**. Uczeń, który już jest w Djinie, dostaje tylko brakujące dane. Gdy ten sam dokument jest w dwóch różnych wersjach, wybierasz: nowsze albo Twoje. Wersja wzorcowa nigdy nie zastępuje opracowanej.
+- **Usuń dane** pozwala zaznaczyć kilku uczniów, wybrane dokumenty, oceny, pisma, skany, szablony albo wszystko naraz. Uczeń znika ze wszystkich modułów, razem ze skanami, a także z kopii automatycznych. Przy większej liczbie pozycji trzeba wpisać słowo USUŃ. Pliki Word i PDF zapisane wcześniej na dysku zostają.
+
+![Usuwanie danych](docs/zrzuty/11-usuwanie.png)
+![Odczytaj – wybór danych i uczniów](docs/zrzuty/12-odczytaj.png)
 
 ## Uczniowie z dokumentów
 
@@ -33,7 +55,7 @@ Kafelek **Dodaj uczniów z dokumentów**: wrzucasz wiele plików naraz albo cał
 - **Pliki**: Word (.docx, .doc), LibreOffice (.odt), RTF, tekst, HTML, PDF, skany i zdjęcia (JPG, PNG…), listy i wykazy klas (Excel .xlsx, CSV, tabela w Wordzie). Zdjęcie może być zrobione pod kątem – Djin prostuje kartkę. Na telefonie zdjęcie zrobisz od razu z aplikacji.
 - **Dane**: imię i nazwisko, data urodzenia, klasa, rodzaj niepełnosprawności (ze stopniem niepełnosprawności intelektualnej), a także PESEL, rodzice, adres, wychowawca, numer i data orzeczenia, poradnia, okres.
 - **Tabela do sprawdzenia**: pliki jednego ucznia łączą się w jeden wiersz (orzeczenie ma pierwszeństwo), niepewne i brakujące dane są podświetlone, a przy każdej widać fragment dokumentu.
-- **Zapis**: uczniowie trafiają do Asystenta IPET (razem ze skanami) i do kartotek KSzOF-B i KSzOF-WF (przycisk *Z kartoteki* w ocenie). Zapis nie uruchamia AI, a wzorcowe IPET, WOPFU i pozostałe dokumenty powstają przy pierwszym otwarciu ucznia. Uczniom, którzy już są w Djinie, uzupełniają się puste pola.
+- **Zapis**: uczniowie trafiają do Asystenta IPET (razem ze skanami) i do kartotek KSzOF-B i KSzOF-WF (lista „Dla kogo?” przy kafelkach). Zapis nie uruchamia AI, a wzorcowe IPET, WOPFU i pozostałe dokumenty powstają przy pierwszym otwarciu ucznia. Uczniom, którzy już są w Djinie, uzupełniają się puste pola.
 
 ![Uczniowie z dokumentów](docs/zrzuty/7-uczniowie-z-dokumentow.png)
 
@@ -57,7 +79,7 @@ Moduły działają **bez zmian w kodzie** (`src/modules/<id>/` to kopie `src/` z
   - **Dane dziecka z druku nie zostają w szablonie** – przed zapisem Djin ostrzega, jeśli w stałym tekście jest imię, zdrobnienie, nazwisko, PESEL, adres, rozpoznanie albo nazwisko innego ucznia.
   - **Wypełnianie**: wybierasz jednego lub kilku uczniów, dane wpisują się same, podgląd zmienia się na bieżąco. Zapis do Worda, na komputerze także do PDF.
   - Wzory zapisane w wersji 0.1 działają bez zmian.
-- **Z dokumentu źródłowego** – dodajesz opinię lub orzeczenie PPP, poprzedni IPET, notatki albo zdjęcia, a Djin przygotowuje wybrany dokument: wzór z biblioteki albo dokument zespołu (WOPFU, IPET, ocenę ICF, ocenę efektywności, wskazówki dla rodziców).
+- **Z dokumentu źródłowego** – zaznaczasz dokumenty ucznia, które już są w Djinie (IPET, WOPFU, oceny specjalistów, oceny KSzOF), albo dodajesz opinię lub orzeczenie PPP, poprzedni IPET, notatki albo zdjęcia, a Djin przygotowuje wybrany dokument: wzór z biblioteki albo dokument zespołu (WOPFU, IPET, ocenę ICF, ocenę efektywności, wskazówki dla rodziców).
   - **Z AI** (konto połączone w Asystencie IPET): do AI trafia tylko tekst po pseudonimizacji. Sprawdzają go dwa strażniki – Wzorów (dane wybranego ucznia, szkoła, dyrektor) i Asystenta IPET (dane wszystkich uczniów). Wysyłka jest widoczna w zakładce *Prywatność*.
   - **Bez AI**: Djin dobiera do sekcji pasujące zdania z dokumentu, a nauczyciel je redaguje.
 - **Komplet dla kilku uczniów** (na komputerze) – zaznaczasz własne szablony i wzory urzędowe oraz uczniów, a Djin wpisuje dane i zapisuje wszystkie pliki Word do jednego folderu, z podfolderem dla każdego ucznia. Wspólne pola (np. termin spotkania) wpisujesz raz. Na końcu dostajesz listę miejsc do uzupełnienia. Treści i układu szablonów Djin nie zmienia.
@@ -69,7 +91,7 @@ Moduły działają **bez zmian w kodzie** (`src/modules/<id>/` to kopie `src/` z
 
 ## Centrum AI
 
-Kafelek „Centrum AI” to jedyne miejsce wyboru modelu – moduły (IPET, KSzOF-B, KSzOF-WF, Wzory) nie mają własnej zakładki „AI” w ustawieniach, a ich przyciski „Połącz konto AI” / „Ustawienia AI” otwierają Centrum AI. Wybrany model obsługuje wszystkie moduły.
+Centrum AI (przycisk na górnym pasku) to jedyne miejsce wyboru modelu – moduły (IPET, KSzOF-B, KSzOF-WF, Wzory) nie mają własnej zakładki „AI” w ustawieniach, a ich przyciski „Połącz konto AI” / „Ustawienia AI” otwierają Centrum AI. Wybrany model obsługuje wszystkie moduły.
 
 | Model | Jak się łączy | Start |
 |---|---|---|
@@ -105,9 +127,15 @@ src/
   main/main.js            okno Djina (BaseWindow), widoki modułów (WebContentsView), IPC powłoki, synchronizacja kont AI
   main/module-host.js     host modułów: proces główny modułu ładowany bez zmian z podstawionym modułem `electron`
   main/bridges.js         „mosty” kafelek → konkretne miejsce w module (go(), createOpinion()…)
-  main/djin-store.js      ustawienia powłoki (okładka, pion)
+  main/djin-store.js      ustawienia powłoki (okładka, rola, ukryte kafelki, pion)
   preload-shell.js
-  shell/                  powłoka: okładka i kafelki (shell.js), grafika lampy i tła (scene.js), style (shell.css), assets/okladka.jpg
+  shell/role.js           role w SOSW, grupy i kafelki
+  shell/zbior.js          usuwanie zbiorcze, zawartość i łączenie pliku .djin (komputer i Android)
+  shell/skarbiec.js       szyfrowanie pliku .djin (Node i WebCrypto)
+  shell/dane-ekran.js     ekrany: usuwanie danych, Zapisz, Odczytaj
+  main/dane-host.js       to samo na dysku komputera: skany, szablony, kopie
+  shell/dane.js           uczniowie ze wszystkich modułów, arkusz KSzOF dla klasy, dane szkoły (komputer i Android)
+  shell/                  powłoka: okładka, wybór roli, kafelki, „Dla kogo?” (shell.js), grafika lampy i tła (scene.js), style (shell.css), assets/okladka.jpg
   modules/ipet|kszof-b|kszof-wf/   kopie aplikacji źródłowych (main/, renderer/, preload.js)
   modules/wzory/          nowy moduł: main.js, main/docx-fields.js (pola DOCX), main/guard.js, renderer/
   main/ai-hub.js          Centrum AI: Grok (Grok Build), DeepSeek i Qwen (OpenRouter), plany darmowe/płatne
