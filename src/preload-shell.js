@@ -14,6 +14,14 @@ contextBridge.exposeInMainWorld('djin', {
   setSettings: (patch) => call('djin:setSettings', patch),
   open: (id, start) => call('djin:open', id, start || null),
   home: () => call('djin:home'),
+  pupils: () => call('djin:pupils'),
+  school: () => call('djin:school'),
+  setSchool: (form) => call('djin:setSchool', form),
+  data: { list: () => call('djin:data:list'), preview: (sel) => call('djin:data:preview', sel), remove: (sel) => call('djin:data:remove', sel) },
+  vault: {
+    export: (pw) => call('djin:vault:export', pw), pick: () => call('djin:vault:pick'), open: (token, pw) => call('djin:vault:open', token, pw),
+    apply: (token, sel) => call('djin:vault:apply', token, sel), cancel: (token) => call('djin:vault:cancel', token)
+  },
   ai: () => call('djin:ai'),
   windowControl: (a) => call('djin:window', a),
   openExternal: (u) => call('djin:openExternal', u),

@@ -215,7 +215,7 @@ async function intakeSave(S) {
         next('person', 'IPET, WOPFU i inne dokumenty', 'Asystent IPET – wersje wzorcowe czekają przy każdym uczniu', () => api.openModule('ipet', { action: 'students' })),
         next('doc', 'Wypełnij swój szablon', 'dane uczniów wpiszą się same', () => { state.student = first || null; go('own'); }),
         next('book', 'Wypełnij wzór urzędowy', 'zawiadomienia, protokoły, informacje', () => { state.student = first || null; go('library'); }),
-        h('p', { class: 'muted small' }, iconEl('info', 13), ' W ocenie KSzOF wybierz ucznia przyciskiem „Z kartoteki”.')),
+        h('p', { class: 'muted small' }, iconEl('info', 13), ' Na kafelkach wybierasz dokument, a potem ucznia z listy.')),
       actions: [{ label: 'Zamknij' }] });
     close = () => { if (s && s.close) s.close(); };
   } catch (e) { errToast(e); }

@@ -4,12 +4,34 @@
 // Korzystają wyłącznie z funkcji, które interfejs modułu ma i tak (go, createOpinion, state…),
 // więc kod modułów pozostaje bez zmian.
 
-// Ukrycie paska tytułu modułu – okno ma wspólny pasek Djina
+// Wygląd modułu w oknie Djina (tylko komputer): bez paska tytułu – okno ma wspólny pasek Djina –
+// a menu boczne zamienione w jeden rząd zakładek nad treścią.
 const EMBED_CSS = `
   .titlebar { display: none !important; }
   .window { height: 100vh !important; }
   body { --djin-embedded: 1; }
+  .layout { flex-direction: column !important; }
+  .sidebar { width: auto !important; flex-direction: row !important; align-items: center; gap: 4px; padding: 8px 24px !important; border-right: 0 !important; border-bottom: 1px solid var(--sep); overflow-x: auto; }
+  .sidebar > .brand, .sidebar > .nav-section, .sidebar > .sidebar-spacer, .sidebar > .side-note, .sidebar > .agent-pill { display: none !important; }
+  .sidebar > .nav-item { margin: 0; padding: 7px 14px; border-radius: 999px; white-space: nowrap; cursor: pointer; }
+  .sidebar > .nav-item:nth-last-child(3) { margin-left: auto; } /* ustawienia modułu – po prawej */
+  .sidebar .nav-badge, .sidebar .nav-count { margin-left: 2px; }
+  .sidebar { background: var(--bg) !important; }
+  body.djin-ai-panel .sidebar { display: none !important; }
+  /* treść pośrodku, w jednej szerokości */
+  .content > div { max-width: 1180px; margin: 0 auto; }
+  .page, .page.editor, .page.doc-page { max-width: none !important; }
 `;
+// Asystent IPET: kolory Djina zamiast niebieskiego; „Pulpit” zastępują kafelki; praca agenta widoczna tylko w trakcie
+const EMBED_IPET = `
+  :root { --accent: #6d4fe0 !important; --accent-soft: rgba(109, 79, 224, .12) !important; }
+  @media (prefers-color-scheme: dark) { :root { --accent: #9b86ff !important; --accent-soft: rgba(155, 134, 255, .2) !important; } }
+  .sidebar > .nav-item:nth-child(3) { display: none !important; }
+  .nav-item:not(.active) .nav-badge { background: var(--bg-3); color: var(--text-2); }
+  .avatar, .dz-ic { background: linear-gradient(145deg, #9b7dff, #6d4fe0) !important; box-shadow: none !important; }
+  .sidebar > .agent-pill:has(.agent-dot.busy) { display: flex !important; padding: 5px 12px; }
+`;
+const embedCss = (id) => EMBED_CSS + (id === 'ipet' ? EMBED_IPET : '');
 
 const WAIT = `
   const __wait = async (f) => { for (let i = 0; i < 150; i++) { try { if (f()) return true; } catch (_) {} await new Promise((r) => setTimeout(r, 100)); } return false; };
@@ -43,8 +65,26 @@ function kszof(start) {
         await go('settings');
         if (typeof refreshLocal === 'function' && !(state.local && state.local.status)) refreshLocal();
         return true;
+      case 'open':
+        await go('opinions');
+        state.edTab = 'kwest';
+        await openOpinion(start.id);
+        return true;
       case 'new': {
         if (state.view !== 'opinions') await go('opinions');
+        // uczeń i arkusz wybrane na kafelku: ocena od razu z danymi ucznia (jak „Z kartoteki”), na zakładce obserwacji
+        if (start.person) {
+          try {
+            const op = await api.createOpinion({ presetId: start.presetId || null, docType: start.docType });
+            for (const k of Object.keys(start.person)) if (start.person[k]) op.person[k] = start.person[k];
+            for (const k of Object.keys(start.school || {})) if (start.school[k]) op.school[k] = start.school[k];
+            if (start.period) op.school.period = start.period;
+            const saved = await api.saveOpinion(op, true);
+            state.edTab = 'kwest';
+            showEditor(saved);
+          } catch (e) { errToast(e); }
+          return true;
+        }
         const tpl = state.settings.template;
         const prevDoc = tpl.defaultDocType;
         if (start.docType) tpl.defaultDocType = start.docType;
@@ -78,12 +118,19 @@ function ipet(start) {
         const want = window.__djinWant;
         if (view === 'student' && want && opts && opts.studentId) {
           window.__djinWant = null;
-          const st = state.students.find((x) => x.id === opts.studentId);
-          if (st && st.documents && st.documents[want]) return window.__djinGo('doc', { studentId: opts.studentId, docType: want });
+          window.__djinDoc(opts.studentId, want);
         }
         return r;
       };
+      // dokument wybrany na kafelku: ustalony druk z katalogu Asystenta IPET; gdy go jeszcze nie ma – wersja wzorcowa, bez AI
+      window.__djinDoc = async (id, doc) => {
+        const st = state.students.find((x) => x.id === id);
+        if (!st || !CAT.byId(doc)) return go('students');
+        if (!(st.documents || {})[doc]) await Agent.update(id, (x) => { Agent.ensureDrafts(x, [doc]); });
+        return window.__djinGo('doc', { studentId: id, docType: doc });
+      };
     }
+    if (start.action !== 'refresh') document.querySelectorAll('#sheet-root > *').forEach((el) => el.remove());
     switch (start.action) {
       case 'refresh':
         await loadState();
@@ -96,6 +143,10 @@ function ipet(start) {
         return true;
       case 'students':
         go('students');
+        return true;
+      case 'doc':
+        window.__djinWant = null;
+        await window.__djinDoc(start.studentId, start.doc);
         return true;
       case 'settings-ai':
         if (window.__djinOpenAiCenter) window.__djinOpenAiCenter();
@@ -161,4 +212,4 @@ function aiOnly(id) {
   })()`;
 }
 
-module.exports = { bridgeFor, aiOnly, EMBED_CSS };
+module.exports = { bridgeFor, aiOnly, embedCss };

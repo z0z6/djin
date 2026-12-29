@@ -6,6 +6,8 @@ const path = require('path');
 const DEFAULTS = {
   cover: { show: true }, // okładka z dżinem przy starcie (false – od razu kafelki)
   hints: true,
+  role: null, // rola wybrana na pierwszym ekranie (src/shell/role.js); null – jeszcze nie wybrano
+  tiles: {}, // tiles[rola][kafelek] = true | false – zmiany względem domyślnych kafelków roli (null = domyślnie)
   pion: 'b', // ostatnio wybrany kwestionariusz: 'b' (pion B) albo 'wf'
   ai: { plans: {}, grok: {}, openrouter: {}, consent: {} } // Centrum AI: plany (auto/darmowy/płatny), Grok, OpenRouter
 };

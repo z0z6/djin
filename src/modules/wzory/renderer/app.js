@@ -52,19 +52,21 @@ function rerender() { const c = document.getElementById('content'); const y = c.
 // wywołanie z kafelka Djina
 window.djinStart = async (start) => {
   const a = start && start.action;
+  document.querySelectorAll('#sheet-root > *').forEach((el) => el.remove()); // okno otwarte przy poprzednim zadaniu
   if (a === 'library') go('library');
   else if (a === 'own') { state.own = null; if (!state.ownEdit) go('own'); }
   else if (a === 'people') go('people');
   else if (a === 'batch') go('batch');
   else if (a === 'source') { state.src = null; go('source'); }
-  try { state.pool = await api.studentsPool(); rerender(); } catch (_) { /* ignore */ }
+  // uczniowie i dane szkoły mogły się zmienić w Djinie
+  try { state.settings = (await api.getState()).settings; state.pool = await api.studentsPool(); rerender(); } catch (_) { /* ignore */ }
   return true;
 };
 
 // ─────────── pasek boczny ───────────
 function renderSidebar() {
   const M = isMobile(); // na telefonie krótkie nazwy w dolnym pasku
-  const items = [['library', 'book', M ? 'Wzory' : 'Wzory urzędowe'], ['own', 'doc', M ? 'Szablony' : 'Moje szablony'], ['source', 'wand', M ? 'Ze źródła' : 'Z dokumentu źródłowego'], ...(api.saveAll ? [['batch', 'checkCircle', 'Komplet dla kilku uczniów']] : []), ['drafts', 'folder', M ? 'Dokumenty' : 'Moje dokumenty', state.drafts.length || null]];
+  const items = [['library', 'book', M ? 'Wzory' : 'Wzory urzędowe'], ['own', 'doc', M ? 'Szablony' : 'Moje szablony'], ['source', 'wand', M ? 'Ze źródła' : 'Z dokumentu'], ...(api.saveAll ? [['batch', 'checkCircle', 'Komplet']] : []), ['drafts', 'folder', M ? 'Dokumenty' : 'Moje dokumenty', state.drafts.length || null], ['people', 'people', 'Uczniowie']];
   const active = (v) => state.view === v || (v === 'library' && state.view === 'fill') || (v === 'source' && state.view === 'editor') || (v === 'own' && /^own/.test(state.view));
   const item = ([v, ic, label, badge]) => h('div', { class: 'nav-item' + (active(v) ? ' active' : ''), 'data-view': v, onclick: () => go(v) }, h('span', { html: icon(ic, 17) }), h('span', { class: 'nav-label' }, label), badge ? h('span', { class: 'nav-badge muted-badge' }, badge) : null);
   document.getElementById('sidebar').replaceChildren(
@@ -72,8 +74,6 @@ function renderSidebar() {
       h('div', null, h('div', { class: 'brand-name' }, 'Wzory'), h('div', { class: 'brand-sub' }, 'MEN · ORE · kuratoria'))),
     h('div', { class: 'nav-section' }, 'Dokumenty'),
 ...items.map(item),
-    h('div', { class: 'nav-section' }, 'Uczniowie'),
-    item(['people', 'people', M ? 'Uczniowie' : 'Uczniowie z dokumentów']),
     h('div', { class: 'nav-section' }, 'Moduł'),
     h('div', { class: 'nav-item' + (state.view === 'settings' ? ' active' : ''), onclick: () => go('settings') }, h('span', { html: icon('school', 17) }), h('span', { class: 'nav-label' }, 'Dane szkoły')),
     h('div', { class: 'sidebar-spacer' }),
@@ -94,7 +94,7 @@ const toolbar = (title, ...right) => h('div', { class: 'toolbar' }, h('h1', null
 function studentCard(onChange) {
   const st = state.student;
   const opts = [{ value: '', label: state.pool.length ? '— wybierz ucznia —' : '— brak zapisanych uczniów —' }, ...state.pool.map((s) => ({ value: s.key, label: `${fullName(s.personal)}${s.personal.klasa ? ', kl. ' + s.personal.klasa : ''} · ${s.source}` }))];
-  const pick = select(opts, st ? st.key : '', (v) => { state.student = state.pool.find((s) => s.key === v) || null; if (onChange) onChange(); rerender(); }, { class: 'input full' });
+  const pick = select(opts, st ? st.key : '', (v) => { state.student = state.pool.find((s) => s.key === v) || null; dropDjinDocs(); if (onChange) onChange(); rerender(); }, { class: 'input full' });
   return h('div', { class: 'card' },
     h('div', { class: 'card-title' }, iconEl('person', 16), 'Uczeń', h('div', { class: 'spacer' }), h('span', { class: 'chip green' }, iconEl('lock', 11), ' tylko na tym komputerze')),
     h('div', { class: 'student-row' }, pick, h('button', { class: 'btn', title: 'Dodaj uczniów z orzeczeń, opinii, ocen i wykazów, które już masz', onclick: () => go('people') }, iconEl('scan', 13), 'Z dokumentów'), h('button', { class: 'btn', onclick: () => manualStudent(onChange) }, iconEl('plus', 13), 'Wpisz ręcznie')),
@@ -110,7 +110,7 @@ function manualStudent(onChange) {
     title: 'Uczeń – dane do dokumentów', subtitle: 'Zostają na tym komputerze (w module Wzory).', wide: true,
     body: h('div', { class: 'form-2' }, f('imie', 'Imię'), f('nazwisko', 'Nazwisko'), f('dataUrodzenia', 'Data urodzenia', 'date'), f('klasa', 'Klasa'), f('rodzice', 'Rodzice / opiekunowie'), f('adres', 'Adres'), f('nrOrzeczenia', 'Nr orzeczenia'), f('dataOrzeczenia', 'Data orzeczenia', 'date'), f('poradnia', 'Poradnia')),
     actions: [{ label: 'Anuluj' }, { label: 'Zapisz', kind: 'primary', onClick: async () => {
-      try { const s = await api.saveStudent({ personal: p }); state.pool = await api.studentsPool(); state.student = state.pool.find((x) => x.key === s.key) || { ...s, source: 'Wzory' }; if (onChange) onChange(); rerender(); } catch (e) { errToast(e); return false; }
+      try { const s = await api.saveStudent({ personal: p }); state.pool = await api.studentsPool(); state.student = state.pool.find((x) => x.key === s.key) || { ...s, source: 'Wzory' }; dropDjinDocs(); if (onChange) onChange(); rerender(); } catch (e) { errToast(e); return false; }
     } }]
   });
 }
@@ -153,13 +153,13 @@ function viewLibrary() {
   return h('div', null,
     toolbar('Wzory urzędowe'),
     h('div', { class: 'page' },
-      h('p', { class: 'lead' }, 'Wybierz dokument – Djin wstawi dane ucznia i szkoły, a Ty uzupełnisz tylko to, czego nie wie. ', h('span', { class: 'muted' }, TPL.ORIGIN)),
+      h('p', { class: 'lead' }, 'Wybierz dokument. Djin wstawi dane ucznia i szkoły.'),
       ...TPL.CATEGORIES.map((c) => h('section', { class: 'cat' },
-        h('div', { class: 'cat-head' }, h('h2', null, c.title), h('span', { class: 'muted small' }, c.hint)),
+        h('div', { class: 'cat-head' }, h('h2', null, c.title)),
         h('div', { class: 'tpl-grid' }, TPL.TEMPLATES.filter((t) => t.category === c.id).map((t) => h('button', { class: 'tpl-card', onclick: () => openTemplate(t.id) },
           h('span', { class: 'tpl-ic', style: { background: t.color }, html: icon(t.icon, 18) }),
           h('span', { class: 'tpl-txt' }, h('b', null, t.short), h('small', null, t.desc)),
-          t.sections.some((s) => s.ai) ? h('span', { class: 'chip purple', title: 'Część treści Djin może napisać z dokumentu źródłowego' }, iconEl('sparkles', 11), ' z dokumentu') : null)))))));
+          t.sections.some((s) => s.ai) ? h('span', { class: 'tpl-ai', title: 'Część treści Djin może napisać z dokumentów ucznia' }, iconEl('sparkles', 14)) : null)))))));
 }
 
 function openTemplate(id, values, draftId) {
@@ -197,7 +197,7 @@ function viewFill() {
   return h('div', null,
     toolbar(t.short,
       h('button', { class: 'btn', onclick: () => go('library') }, iconEl('chevronL', 13), 'Wzory'),
-      hasAi ? h('button', { class: 'btn', onclick: () => { state.src = newSrc('tpl:' + t.id); go('source'); } }, iconEl('sparkles', 13), 'Napisz z dokumentu') : null,
+      hasAi ? h('button', { class: 'btn', onclick: () => { state.src = newSrc('tpl:' + t.id); go('source'); } }, iconEl('sparkles', 13), 'Napisz z dokumentów') : null,
       h('button', { class: 'btn primary', onclick: (e) => save(e.currentTarget) }, iconEl('download', 13), 'Zapisz DOCX')),
     h('div', { class: 'page wide' },
       h('div', { class: 'fill-grid' },
@@ -293,7 +293,7 @@ async function addSourceFiles(files) {
       item.text = await readText(f, (p) => { item.progress = p; const el = document.querySelector(`[data-file="${item.id}"] .fprog`); if (el) el.textContent = p; });
       item.status = 'ok';
     } catch (e) { item.status = 'error'; item.progress = e.message; }
-    S.text = S.files.filter((x) => x.status === 'ok').map((x) => `=== ${x.name} ===\n${x.text}`).join('\n\n');
+    sourceText(S);
     rerender();
   }
 }
@@ -304,6 +304,29 @@ function anonymize(text) {
   if (state.settings.szkola && state.settings.szkola.length >= 6) extra.push({ value: state.settings.szkola, ph: 'SZKOLA' });
   return PRIV.pseudonymize(text, st, extra);
 }
+
+// dokumenty ucznia z Djina (IPET, WOPFU, oceny KSzOF) jako materiał – bez wgrywania plików
+function djinDocs() {
+  const S = state.src, st = state.student;
+  if (!st) return null;
+  if (!S.djin || S.djin.key !== st.key) {
+    S.djin = { key: st.key, list: [] };
+    const mine = S.djin;
+    api.studentDocs(st.personal).then((l) => { mine.list = l; if (l.length && state.view === 'source' && S.djin === mine) rerender(); }).catch(() => {});
+  }
+  if (!S.djin.list.length) return null;
+  const name = (d) => (d.type && CAT.byId(d.type) ? CAT.byId(d.type).short : d.title);
+  const toggle = (d) => {
+    const on = S.files.some((f) => f.djin === d.id);
+    S.files = on ? S.files.filter((f) => f.djin !== d.id) : [...S.files, { id: uid(), djin: d.id, name: name(d), status: 'ok', progress: '', text: d.text }];
+    sourceText(S); rerender();
+  };
+  return h('div', { class: 'djin-docs' }, h('div', { class: 'small strong' }, 'Z dokumentów ucznia w Djinie'),
+    h('div', { class: 'chips' }, S.djin.list.map((d) => { const on = S.files.some((f) => f.djin === d.id); return h('button', { class: 'djin-doc' + (on ? ' on' : ''), 'data-djin': d.id, title: d.draft ? 'Wersja wzorcowa – jeszcze nieuzupełniona' : d.date, onclick: () => toggle(d) }, iconEl(on ? 'check' : 'plus', 12), name(d), d.draft ? h('small', null, 'wzorcowa') : null); })));
+}
+// materiał z Djina należy do jednego ucznia – po zmianie ucznia znika
+function dropDjinDocs() { const S = state.src; if (!S || !S.files.some((f) => f.djin)) return; S.files = S.files.filter((f) => !f.djin); sourceText(S); }
+const sourceText = (S) => { S.text = S.files.filter((x) => x.status === 'ok').map((x) => `=== ${x.name} ===\n${x.text}`).join('\n\n'); };
 
 function viewSource() {
   if (!state.src) state.src = newSrc();
@@ -329,16 +352,16 @@ function viewSource() {
         h('div', null,
           studentCard(),
           h('div', { class: 'card' }, h('div', { class: 'card-title' }, iconEl('doc', 16), 'Dokumenty źródłowe'),
-            dz,
+            djinDocs(), dz,
             S.files.length ? h('ul', { class: 'flist' }, S.files.map((f) => h('li', { 'data-file': f.id },
               f.status === 'reading' ? spinner(13) : iconEl(f.status === 'ok' ? 'checkCircle' : 'warn', 15),
               h('b', null, f.name), h('span', { class: 'muted small fprog' }, f.status === 'ok' ? `${f.text.length.toLocaleString('pl-PL')} znaków` : f.progress),
-              h('button', { class: 'icon-btn', title: 'Usuń', onclick: () => { S.files = S.files.filter((x) => x.id !== f.id); S.text = S.files.filter((x) => x.status === 'ok').map((x) => `=== ${x.name} ===\n${x.text}`).join('\n\n'); rerender(); }, html: icon('x', 13) })))) : null),
+              h('button', { class: 'icon-btn', title: 'Usuń', onclick: () => { S.files = S.files.filter((x) => x.id !== f.id); sourceText(S); rerender(); }, html: icon('x', 13) })))) : null),
           h('div', { class: 'card' }, h('div', { class: 'card-title' }, iconEl('flag', 16), 'Jaki dokument przygotować?'), tsel,
             h('div', { class: 'gen-actions' },
-              h('button', { class: 'btn primary lg', disabled: !ready || !state.ai.ok, title: state.ai.ok ? '' : 'Wybierz model w Centrum AI (kafelek na ekranie Djina)', onclick: (e) => busy(e.currentTarget, () => generate(true), 'Djin pisze…') }, iconEl('sparkles', 15), 'Napisz z AI'),
+              h('button', { class: 'btn primary lg', disabled: !ready || !state.ai.ok, title: state.ai.ok ? '' : 'Wybierz model w Centrum AI (przycisk na górnym pasku)', onclick: (e) => busy(e.currentTarget, () => generate(true), 'Djin pisze…') }, iconEl('sparkles', 15), 'Napisz z AI'),
               h('button', { class: 'btn lg', disabled: !ready, onclick: (e) => busy(e.currentTarget, () => generate(false), 'Wybieram…') }, iconEl('list', 15), 'Bez AI – wybierz zdania')),
-            !state.ai.ok ? h('p', { class: 'muted xsmall' }, 'Konto AI nie jest połączone – Djin może wybrać pasujące zdania z dokumentu bez AI. Model wybierzesz w Centrum AI (kafelek na ekranie Djina).') : null,
+            !state.ai.ok ? h('p', { class: 'muted xsmall' }, 'Konto AI nie jest połączone – Djin może wybrać pasujące zdania z dokumentu bez AI. Model wybierzesz w Centrum AI (przycisk na górnym pasku).') : null,
             !ready ? h('p', { class: 'muted xsmall' }, 'Wybierz ucznia i dodaj co najmniej jeden dokument.') : null)),
         h('div', { class: 'preview-col' },
           h('div', { class: 'card sticky' },

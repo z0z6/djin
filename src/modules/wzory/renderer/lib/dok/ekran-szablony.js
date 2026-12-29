@@ -244,7 +244,8 @@ function viewOwn() {
         list.length ? null : h('p', { class: 'muted' }, 'Wczytaj dokument, którego używasz – plik Word, PDF, skan albo zdjęcie. Może być pusty albo wypełniony: dane ucznia zamienią się na pola, a układ, tabele i logo zostaną.'),
         list.length ? null : h('div', { class: 'dz-actions' }, h('button', { class: 'btn primary lg', id: 'own-new', onclick: (e) => { e.stopPropagation(); openOwnNew(); } }, iconEl('upload', 15), 'Nowy szablon z dokumentu'))), (fs) => openOwnNew(fs[0])),
       list.length ? h('div', { class: 'tpl-grid own-list' }, list.map(card)) : null,
-      h('div', { class: 'tips muted small' }, iconEl('info', 13), ' Możesz też wczytać druk ze znacznikami {{Imię i nazwisko}}, [[klasa]] lub «data» – Djin rozpozna je jako pola.')));
+      h('div', { class: 'tips muted small' }, iconEl('info', 13), ' Możesz też wczytać druk ze znacznikami {{Imię i nazwisko}}, [[klasa]] lub «data» – Djin rozpozna je jako pola.'),
+      h('div', { class: 'tips muted small' }, iconEl('info', 13), ' IPET, WOPFU i oceny z kwestionariusza KSzOF mają ustalone druki – tworzysz je z kafelków, bez szablonu.')));
 }
 
 // ───────── nowy dokument z szablonu ─────────

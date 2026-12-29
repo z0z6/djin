@@ -73,3 +73,23 @@
 @media (max-width: 900px) { .batch-grid { grid-template-columns: 1fr; } }
 .batch-notes { max-height: 220px; overflow-y: auto; font-size: 12.5px; line-height: 1.6; color: var(--text-2); }
 .batch-date { margin: 0; max-width: 220px; }
+
+/* na komputerze: menu jako jeden rząd zakładek nad treścią (jak w pozostałych modułach – EMBED_CSS w src/main/bridges.js) */
+body:not(.mobile) .layout { flex-direction: column; }
+body:not(.mobile) .content > div { max-width: 1240px; margin: 0 auto; }
+body:not(.mobile) .sidebar { background: var(--bg); width: auto; flex-direction: row; align-items: center; gap: 4px; padding: 8px 24px; border-right: 0; border-bottom: 1px solid var(--sep); overflow-x: auto; }
+body:not(.mobile) .sidebar > .brand, body:not(.mobile) .sidebar > .nav-section, body:not(.mobile) .sidebar > .sidebar-spacer, body:not(.mobile) .sidebar > .side-note { display: none; }
+body:not(.mobile) .sidebar > .nav-item { margin: 0; padding: 7px 14px; border-radius: 999px; white-space: nowrap; cursor: pointer; }
+body:not(.mobile) .sidebar > .nav-item:nth-last-child(3) { margin-left: auto; }
+body:not(.mobile) .sidebar .nav-badge { margin-left: 2px; }
+
+/* materiał z dokumentów ucznia w Djinie */
+.djin-docs { margin-bottom: 12px; }
+.djin-docs .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 7px; }
+.djin-doc { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--sep-strong); background: var(--card); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer; }
+.djin-doc small { color: var(--text-2); font-weight: 400; }
+.djin-doc:hover { border-color: var(--accent); }
+.djin-doc.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.djin-doc.on small { color: #fff; }
+.tpl-ai { color: var(--accent); flex-shrink: 0; }
+.dz-ic { background: linear-gradient(145deg, #9b7dff, #6d4fe0) !important; box-shadow: none !important; }
